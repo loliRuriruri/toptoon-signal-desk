@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-07T02:29:28.071Z",
+  "generated_at": "2026-12-07T09:10:20.924Z",
   "mode": "live-crosscheck",
   "overall_status": "share-with-caveats",
   "summary": {
-    "pass": 17,
-    "warn": 9,
+    "pass": 16,
+    "warn": 10,
     "block": 0
   },
   "definitions": {
@@ -22,8 +22,8 @@
       "views": 77027608,
       "live": {
         "count": 138,
-        "chats": 2215752,
-        "views": 77027671
+        "chats": 2216987,
+        "views": 77080641
       }
     },
     "jp": {
@@ -32,9 +32,9 @@
       "chats": 590436,
       "views": 171582385,
       "live": {
-        "count": 110,
-        "chats": 590437,
-        "views": 171582836
+        "count": 111,
+        "chats": 591374,
+        "views": 171968626
       }
     },
     "global": {
@@ -44,8 +44,8 @@
       "views": 473012,
       "live": {
         "count": 124,
-        "chats": 38108,
-        "views": 473012
+        "chats": 38143,
+        "views": 473427
       }
     },
     "tw": {
@@ -55,8 +55,8 @@
       "views": 7326648,
       "live": {
         "count": 121,
-        "chats": 193402,
-        "views": 7326696
+        "chats": 193626,
+        "views": 7343620
       }
     }
   },
@@ -111,26 +111,26 @@
       "label": "한국 누적 채팅 시차",
       "status": "pass",
       "observed": 2215751,
-      "expected": 2215752,
-      "note": "수집 이후 변동 0.000% (누적 수치는 실시간 증가 가능)",
+      "expected": 2216987,
+      "note": "수집 이후 변동 0.056% (누적 수치는 실시간 증가 가능)",
       "severity": "none"
     },
     {
       "id": "live-count-jp",
       "label": "일본 원본 목록 수",
-      "status": "pass",
+      "status": "warn",
       "observed": 110,
-      "expected": 110,
+      "expected": 111,
       "note": "로컬 스냅샷과 공개 API의 캐릭터 수 대조",
-      "severity": "none"
+      "severity": "medium"
     },
     {
       "id": "live-chats-jp",
       "label": "일본 누적 채팅 시차",
       "status": "pass",
       "observed": 590436,
-      "expected": 590437,
-      "note": "수집 이후 변동 0.000% (누적 수치는 실시간 증가 가능)",
+      "expected": 591374,
+      "note": "수집 이후 변동 0.159% (누적 수치는 실시간 증가 가능)",
       "severity": "none"
     },
     {
@@ -147,8 +147,8 @@
       "label": "글로벌 누적 채팅 시차",
       "status": "pass",
       "observed": 38108,
-      "expected": 38108,
-      "note": "수집 이후 변동 0.000% (누적 수치는 실시간 증가 가능)",
+      "expected": 38143,
+      "note": "수집 이후 변동 0.092% (누적 수치는 실시간 증가 가능)",
       "severity": "none"
     },
     {
@@ -165,8 +165,8 @@
       "label": "대만 누적 채팅 시차",
       "status": "pass",
       "observed": 193401,
-      "expected": 193402,
-      "note": "수집 이후 변동 0.001% (누적 수치는 실시간 증가 가능)",
+      "expected": 193626,
+      "note": "수집 이후 변동 0.116% (누적 수치는 실시간 증가 가능)",
       "severity": "none"
     },
     {
