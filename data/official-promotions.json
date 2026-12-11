@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-10T09:29:44.472Z",
+  "generated_at": "2026-12-11T05:48:20.333Z",
   "source_tier": "A",
   "definition": "Official promotion items require a price_promotion badge from the market catalog API. A headline is shown only when the same character link is also present on that market's official homepage.",
   "caveat": "Promotion observations do not explain viewCount or chatCount changes. Traffic-source attribution requires a separate official announcement or referrer dataset.",
@@ -7,19 +7,19 @@
     "kr": {
       "market": "kr",
       "label": "KR",
-      "observed_at": "2026-12-10T09:29:44.472Z",
+      "observed_at": "2026-12-11T05:48:20.333Z",
       "homepage_url": "https://chat.toptoon.com/",
       "api_url": "https://chat.toptoon.com/api/characters",
       "status": "partial",
-      "change": "continuing",
-      "signature": "10000056:price_promotion",
+      "change": "changed",
+      "signature": "10000017:price_promotion",
       "homepage_error": null,
       "items": [
         {
-          "character_id": 10000056,
-          "character_name": "정은미",
+          "character_id": 10000017,
+          "character_name": "한정숙",
           "api_badge": "price_promotion",
-          "detail_url": "https://chat.toptoon.com/detail/character/10000056",
+          "detail_url": "https://chat.toptoon.com/detail/character/10000017",
           "headline": null,
           "verification": "api-badge-only",
           "source_url": "https://chat.toptoon.com/api/characters"
@@ -29,20 +29,20 @@
     "jp": {
       "market": "jp",
       "label": "JP",
-      "observed_at": "2026-12-10T09:29:44.472Z",
+      "observed_at": "2026-12-11T05:48:20.333Z",
       "homepage_url": "https://chat.toptoon.jp/",
       "api_url": "https://chat.toptoon.jp/api/characters",
       "status": "verified",
       "change": "changed",
-      "signature": "38:1082万 2.5万 SALE 橋本美華 私がこんなにしちゃったんですか…？じゃあ、お姉さんが解決してあげなきゃ。 #リモートラブホール #無線オナホ #色気",
+      "signature": "130:58万 6009 SALE レイ あんた一体、何人の女を食うつもりなの！我慢してる私の気持ちも少しは考え…んぐっ…！ #回帰した兵士のメス征服記! #無邪気 #ツンデレ",
       "homepage_error": null,
       "items": [
         {
-          "character_id": 38,
-          "character_name": "橋本美華",
+          "character_id": 130,
+          "character_name": "レイ",
           "api_badge": "price_promotion",
-          "detail_url": "https://chat.toptoon.jp/detail/character/38",
-          "headline": "1082万 2.5万 SALE 橋本美華 私がこんなにしちゃったんですか…？じゃあ、お姉さんが解決してあげなきゃ。 #リモートラブホール #無線オナホ #色気",
+          "detail_url": "https://chat.toptoon.jp/detail/character/130",
+          "headline": "58万 6009 SALE レイ あんた一体、何人の女を食うつもりなの！我慢してる私の気持ちも少しは考え…んぐっ…！ #回帰した兵士のメス征服記! #無邪気 #ツンデレ",
           "verification": "api-and-homepage",
           "source_url": "https://chat.toptoon.jp/"
         }
@@ -51,7 +51,7 @@
     "global": {
       "market": "global",
       "label": "GLOBAL",
-      "observed_at": "2026-12-10T09:29:44.472Z",
+      "observed_at": "2026-12-11T05:48:20.333Z",
       "homepage_url": "https://chat.global.toptoon.com/",
       "api_url": "https://chat.global.toptoon.com/api/characters",
       "status": "none",
@@ -63,52 +63,27 @@
     "tw": {
       "market": "tw",
       "label": "TW",
-      "observed_at": "2026-12-10T09:29:44.472Z",
+      "observed_at": "2026-12-11T05:48:20.333Z",
       "homepage_url": "https://chat.toptoon.net/",
       "api_url": "https://chat.toptoon.net/api/characters",
-      "status": "verified",
+      "status": "partial",
       "change": "changed",
-      "signature": "261:2萬 1446 SALE 庭佳 「我們是一家人…應該沒關係吧?」 #要對媽媽保密唷 #美魔女 #豐滿",
+      "signature": "226:price_promotion",
       "homepage_error": null,
       "items": [
         {
-          "character_id": 261,
-          "character_name": "庭佳",
+          "character_id": 226,
+          "character_name": "李美英",
           "api_badge": "price_promotion",
-          "detail_url": "https://chat.toptoon.net/detail/character/261",
-          "headline": "2萬 1446 SALE 庭佳 「我們是一家人…應該沒關係吧?」 #要對媽媽保密唷 #美魔女 #豐滿",
-          "verification": "api-and-homepage",
-          "source_url": "https://chat.toptoon.net/"
+          "detail_url": "https://chat.toptoon.net/detail/character/226",
+          "headline": null,
+          "verification": "api-badge-only",
+          "source_url": "https://chat.toptoon.net/api/characters"
         }
       ]
     }
   },
   "history": [
-    {
-      "captured_at": "2026-10-03T18:20:59.064Z",
-      "markets": {
-        "kr": {
-          "status": "verified",
-          "change": "changed",
-          "signature": "8:윤혜윤 오빠... 오늘 안전한 날이니까... 어서, 와서 꼬옥 해줘야 해요? 58만 3만"
-        },
-        "jp": {
-          "status": "verified",
-          "change": "changed",
-          "signature": "121:小川日奈 望んでたのは何？私、こういうのやったことないから分からない… 3.7万 2006"
-        },
-        "global": {
-          "status": "none",
-          "change": "none",
-          "signature": ""
-        },
-        "tw": {
-          "status": "verified",
-          "change": "changed",
-          "signature": "248:洪丹菲 要一起住的話，還是得先把規則定清楚。 3.5萬 1628"
-        }
-      }
-    },
     {
       "captured_at": "2026-10-03T18:31:32.535Z",
       "markets": {
@@ -4881,6 +4856,31 @@
           "status": "verified",
           "change": "changed",
           "signature": "261:2萬 1446 SALE 庭佳 「我們是一家人…應該沒關係吧?」 #要對媽媽保密唷 #美魔女 #豐滿"
+        }
+      }
+    },
+    {
+      "captured_at": "2026-12-11T05:48:20.333Z",
+      "markets": {
+        "kr": {
+          "status": "partial",
+          "change": "changed",
+          "signature": "10000017:price_promotion"
+        },
+        "jp": {
+          "status": "verified",
+          "change": "changed",
+          "signature": "130:58万 6009 SALE レイ あんた一体、何人の女を食うつもりなの！我慢してる私の気持ちも少しは考え…んぐっ…！ #回帰した兵士のメス征服記! #無邪気 #ツンデレ"
+        },
+        "global": {
+          "status": "none",
+          "change": "none",
+          "signature": ""
+        },
+        "tw": {
+          "status": "partial",
+          "change": "changed",
+          "signature": "226:price_promotion"
         }
       }
     }

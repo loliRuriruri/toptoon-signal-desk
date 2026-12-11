@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-10T23:26:18.327Z",
+  "generated_at": "2026-12-11T05:48:54.077Z",
   "mode": "live-crosscheck",
   "overall_status": "share-with-caveats",
   "summary": {
-    "pass": 15,
-    "warn": 11,
+    "pass": 17,
+    "warn": 9,
     "block": 0
   },
   "definitions": {
@@ -18,45 +18,45 @@
     "kr": {
       "label": "한국",
       "count": 142,
-      "chats": 2237002,
-      "views": 77745700,
+      "chats": 2240414,
+      "views": 77908982,
       "live": {
         "count": 142,
-        "chats": 2239614,
-        "views": 77869169
+        "chats": 2240415,
+        "views": 77909033
       }
     },
     "jp": {
       "label": "일본",
       "count": 116,
-      "chats": 603292,
-      "views": 175833197,
+      "chats": 606413,
+      "views": 176797587,
       "live": {
         "count": 116,
-        "chats": 605797,
-        "views": 176562718
+        "chats": 606417,
+        "views": 176797956
       }
     },
     "global": {
       "label": "글로벌",
-      "count": 127,
-      "chats": 38704,
-      "views": 477705,
+      "count": 129,
+      "chats": 38841,
+      "views": 479234,
       "live": {
         "count": 129,
-        "chats": 38789,
-        "views": 478694
+        "chats": 38841,
+        "views": 479234
       }
     },
     "tw": {
       "label": "대만",
       "count": 123,
-      "chats": 195911,
-      "views": 7451549,
+      "chats": 196491,
+      "views": 7476833,
       "live": {
         "count": 123,
-        "chats": 196363,
-        "views": 7469437
+        "chats": 196491,
+        "views": 7476837
       }
     }
   },
@@ -74,8 +74,8 @@
       "id": "asset-coverage",
       "label": "로컬 이미지 참조",
       "status": "pass",
-      "observed": 508,
-      "expected": 508,
+      "observed": 510,
+      "expected": 510,
       "note": "모든 레코드에 로컬 이미지 존재",
       "severity": "none"
     },
@@ -83,8 +83,8 @@
       "id": "work-title-completeness",
       "label": "작품명 후보 필드",
       "status": "warn",
-      "observed": 507,
-      "expected": 508,
+      "observed": 509,
+      "expected": 510,
       "note": "첫 번째 해시태그를 작품명 후보로 사용하므로 정식 작품명과 다를 수 있음",
       "severity": "medium"
     },
@@ -110,9 +110,9 @@
       "id": "live-chats-kr",
       "label": "한국 누적 채팅 시차",
       "status": "pass",
-      "observed": 2237002,
-      "expected": 2239614,
-      "note": "수집 이후 변동 0.117% (누적 수치는 실시간 증가 가능)",
+      "observed": 2240414,
+      "expected": 2240415,
+      "note": "수집 이후 변동 0.000% (누적 수치는 실시간 증가 가능)",
       "severity": "none"
     },
     {
@@ -127,28 +127,28 @@
     {
       "id": "live-chats-jp",
       "label": "일본 누적 채팅 시차",
-      "status": "warn",
-      "observed": 603292,
-      "expected": 605797,
-      "note": "수집 이후 변동 0.414% (누적 수치는 실시간 증가 가능)",
-      "severity": "medium"
+      "status": "pass",
+      "observed": 606413,
+      "expected": 606417,
+      "note": "수집 이후 변동 0.001% (누적 수치는 실시간 증가 가능)",
+      "severity": "none"
     },
     {
       "id": "live-count-global",
       "label": "글로벌 원본 목록 수",
-      "status": "warn",
-      "observed": 127,
+      "status": "pass",
+      "observed": 129,
       "expected": 129,
       "note": "로컬 스냅샷과 공개 API의 캐릭터 수 대조",
-      "severity": "medium"
+      "severity": "none"
     },
     {
       "id": "live-chats-global",
       "label": "글로벌 누적 채팅 시차",
       "status": "pass",
-      "observed": 38704,
-      "expected": 38789,
-      "note": "수집 이후 변동 0.219% (누적 수치는 실시간 증가 가능)",
+      "observed": 38841,
+      "expected": 38841,
+      "note": "수집 이후 변동 0.000% (누적 수치는 실시간 증가 가능)",
       "severity": "none"
     },
     {
@@ -164,9 +164,9 @@
       "id": "live-chats-tw",
       "label": "대만 누적 채팅 시차",
       "status": "pass",
-      "observed": 195911,
-      "expected": 196363,
-      "note": "수집 이후 변동 0.230% (누적 수치는 실시간 증가 가능)",
+      "observed": 196491,
+      "expected": 196491,
+      "note": "수집 이후 변동 0.000% (누적 수치는 실시간 증가 가능)",
       "severity": "none"
     },
     {
@@ -174,8 +174,8 @@
       "label": "한국 Worker↔직접 관측",
       "status": "warn",
       "observed": 2135435,
-      "expected": 2237002,
-      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 4.540%",
+      "expected": 2240414,
+      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 4.686%",
       "severity": "medium"
     },
     {
@@ -183,8 +183,8 @@
       "label": "일본 Worker↔직접 관측",
       "status": "warn",
       "observed": 564027,
-      "expected": 603292,
-      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 6.508%",
+      "expected": 606413,
+      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 6.990%",
       "severity": "medium"
     },
     {
@@ -192,8 +192,8 @@
       "label": "글로벌 Worker↔직접 관측",
       "status": "warn",
       "observed": 36375,
-      "expected": 38704,
-      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 6.017%",
+      "expected": 38841,
+      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 6.349%",
       "severity": "medium"
     },
     {
@@ -201,8 +201,8 @@
       "label": "대만 Worker↔직접 관측",
       "status": "warn",
       "observed": 181496,
-      "expected": 195911,
-      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 7.358%",
+      "expected": 196491,
+      "note": "서로 다른 수집 파이프라인의 누적 채팅 차이 7.631%",
       "severity": "medium"
     },
     {
