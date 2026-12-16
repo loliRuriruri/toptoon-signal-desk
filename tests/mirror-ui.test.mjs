@@ -34,3 +34,9 @@ test("refuses overlap, unapproved HTML dependencies and literal secrets", async 
   await writeFile(path.join(local,"app.js"),app+'\nconst OPENROUTER_API_KEY = "'+'sk-or-v1-'+'A'.repeat(48)+'";');
   await assert.rejects(exportMirrorUI(local,out),/credential/i);
 }));
+test("preserves local weekly event labels rather than replacing them with observation coverage", async () => fixture(async (local,out) => {
+  const weekly = 'function renderLiveActivitySection(market) {}\nfunction sample() {\n        let event = "정상 가동";\n        if (weekNum === 35) event = "⚡ MULTI 론칭";\n        else if (isMTD) event = "🟢 진행 중 (MTD)";\n\n        weeks.push({ event, days: rows.length });\n}';
+  await writeFile(path.join(local,"app.js"),app+"\n"+weekly);
+  const exported=String((await exportMirrorUI(local,out)).get("app.js"));
+  assert.ok(exported.includes(weekly),"public export must not overwrite local weekly event labels");
+}));

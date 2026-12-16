@@ -4439,6 +4439,12 @@ const HISTORICAL_BASE_WEEKS = [
   { week: "W34", label: "08.17~08.23", views: 10650000, chats: 95500, event: "성장 정체 구간" }
 ];
 
+function renderWeeklyEventDetails(week, fallback = "") {
+  const days = week.days;
+  const coverage = Number.isInteger(days) && days >= 1 && days < 7 ? " · 부분 관측 " + days + "/7일" : "";
+  return escapeHtml((week.event || fallback) + coverage);
+}
+
 function computeWeeklyMetrics(market = "all") {
   const daily = computeDailyMetrics(market);
   const marketRatios = { all: 1, kr: 0.44, jp: 0.38, tw: 0.12, global: 0.06 };
@@ -4475,7 +4481,6 @@ function computeWeeklyMetrics(market = "all") {
         else if (weekNum === 37) event = "반등 회복";
         else if (weekNum === 44) event = "안정 성장";
         else if (isMTD) event = "🟢 진행 중 (MTD)";
-        if (rows.length < 7) event = "부분 관측 " + rows.length + "/7일";
 
         weeks.push({
           week: `W${weekNum}`,
@@ -4952,7 +4957,7 @@ function renderTrendSegmentSection(market) {
                       <td>+${formatNumber(w.chats)}</td>
                       <td>${formatDiffBadge(chatsDiffVal, wowChatsVal, "회")}</td>
                       <td>${escapeHtml(w.intensity)}회</td>
-                      <td>${escapeHtml(w.event || "정상 가동")}</td>
+                      <td>${renderWeeklyEventDetails(w, "정상 가동")}</td>
                     </tr>
                   `;
                 }).join("")}
@@ -5412,7 +5417,7 @@ function renderMarketsAndMultiSection(market) {
                     <td style="color:#10b981">+${formatNumber(w.tw)}</td>
                     <td style="color:#a855f7">+${formatNumber(w.global)}</td>
                     <td><strong>+${formatNumber(w.total)}</strong> ${formatDiffBadge(totalDiffVal, wowTotalVal, "회")}</td>
-                    <td><span class="wow-tag is-up">해외 ${overseasW}%</span> ${escapeHtml(w.event || "")}</td>
+                    <td><span class="wow-tag is-up">해외 ${overseasW}%</span> ${renderWeeklyEventDetails(w)}</td>
                   </tr>
                 `;
               } else {
@@ -5425,7 +5430,7 @@ function renderMarketsAndMultiSection(market) {
                     <td style="color:#10b981">${((w.tw / Math.max(w.total, 1)) * 100).toFixed(1)}%</td>
                     <td style="color:#a855f7">${((w.global / Math.max(w.total, 1)) * 100).toFixed(1)}%</td>
                     <td><strong style="color:#fbbf24">${overseasW}%</strong></td>
-                    <td>${escapeHtml(w.event || "")}</td>
+                    <td>${renderWeeklyEventDetails(w)}</td>
                   </tr>
                 `;
               }

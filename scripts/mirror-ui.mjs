@@ -84,7 +84,6 @@ function retainEvidenceLabels(text) {
     .replace('const todayChatsChange = yesterdayRow.chats > 0', 'const todayChatsChange = comparableDays && yesterdayRow.chats > 0')
     .replace(/(const today(?:Views|Chats)Change = comparableDays[\s\S]*?\n\s*:\s*)"0\.0";/g, "$1null;")
     .replace('function formatDiffBadge(diff, rate, unit = "") {', 'function formatDiffBadge(diff, rate, unit = "") {\n  if (diff == null || rate == null) return "<span class=wow-tag>비교 미확인</span>";')
-    .replace('else if (isMTD) event = "🟢 진행 중 (MTD)";\n\n        weeks.push', 'else if (isMTD) event = "🟢 진행 중 (MTD)";\n        if (rows.length < 7) event = "부분 관측 " + rows.length + "/7일";\n\n        weeks.push')
     .replace('<small>${escapeHtml(formatDateTime(statsData?.captured_at))} 실측</small>', '<small>Worker 마지막 관측 ${escapeHtml(getWorkerFreshnessMeta().observedDate || "미확인")}</small>')
     .replace('최근 주간 활동 ${wowChatsFormatted} (±5% 횡보)', '이전 관측 구간 비교 ${wowChatsFormatted} (부분 집계 포함)');
 }
