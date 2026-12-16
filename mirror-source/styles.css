@@ -10250,3 +10250,254 @@ ul.direct-motion-values li+li {margin-top:.29em}
 /* Fit both axes and the latest date into the mobile viewport instead of hiding the evidence off-screen. */
 .direct-motion-grid .direct-motion-svg{min-width:0;width:100%}
 @media(max-width:600px){.direct-motion-grid .direct-motion-svg text{font-size:18px}.direct-motion-grid figure{padding:11px}}
+
+.showcase-banners{display:grid;gap:10px;min-width:0;margin:16px 0}.showcase-banners h3,.showcase-banners h4,.showcase-banners p{margin:0}.showcase-banner-market{padding:12px;min-width:0;border:1px solid #35465e;border-radius:12px}.showcase-banner-market-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-bottom:8px}.showcase-banner-market-head small{color:#b6c8dc}.showcase-banner-market-head a{color:#b0d9ff}.showcase-banner-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px;list-style:none;padding:0;margin:0}.showcase-banner-tile{display:block;min-width:0;overflow:hidden;border-radius:9px;background:#111d2c;border:1px solid #304259}.showcase-banner-tile>a{display:block;color:inherit;text-decoration:none}.showcase-banner-tile>a:focus-visible{outline:2px solid #fff;outline-offset:-3px}.showcase-banner-image{display:block;position:relative;aspect-ratio:16/8;background:#0b1320}.showcase-banner-image img{display:block;width:100%;height:100%;object-fit:cover}.showcase-banner-image small{position:absolute;top:5px;left:6px;border-radius:4px;padding:2px 5px;background:#071120;color:#e6f4ff}.showcase-banner-title{display:block;padding:7px 8px;overflow-wrap:anywhere;color:#e6effb;font-size:.92rem}
+
+/* Linked TOPTOON detail flow. Append after the candidate's existing styles. */
+.deep-worker-archive,
+.analytical-signals-panel .deep-current-context,
+.direct-motion-grid,
+.deep-cohort-detail,
+.showcase-rankings,
+.showcase-banners,
+.shared-market-filter {
+  --linked-accent: var(--accent, #62a8ff);
+  --linked-border: var(--border, #344458);
+  --linked-text: var(--text, #edf3fb);
+  --linked-sub: var(--sub, #adbed2);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+/* Analysis is a reading sequence, not a wall of equal-sized visual tiles. */
+.deep-worker-archive {
+  margin-block: .2rem 0;
+  padding: clamp(.55rem, 1.35vw, .95rem);
+  border: 1px solid var(--linked-border);
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--panel-2, #111a29) 74%, transparent);
+}
+.deep-worker-archive > h3,
+.deep-cohort-detail > h3 {
+  margin: 0 0 .4rem;
+  color: var(--linked-text);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.deep-worker-archive > .stat-help {
+  margin-block: 0 .6rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.deep-worker-archive .analytical-signals-grid,
+.analytical-signals-panel .deep-current-context,
+.direct-motion-grid,
+.deep-cohort-detail .deep-cohort-grid,
+#section-cohort-ip .p2-two-col.deep-cohort-grid,
+.dashboard-ux #section-cohort-ip .p2-two-col.deep-cohort-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .55rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.deep-worker-archive .analytical-signals-grid,
+.analytical-signals-panel .deep-current-context { margin-block: .4rem 0; }
+.deep-worker-archive .analytical-signals-grid > .stat-card,
+.analytical-signals-panel .deep-current-context > .stat-card,
+.direct-motion-grid > figure,
+.deep-cohort-grid > .card {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+}
+.deep-worker-archive .analytical-signals-grid > .stat-card,
+.analytical-signals-panel .deep-current-context > .stat-card {
+  display: grid;
+  align-content: start;
+  gap: .25rem;
+  padding: .6rem .75rem;
+}
+.deep-worker-archive :is(.stat-label, .stat-value, .stat-help, .signal-interpretation),
+.analytical-signals-panel .deep-current-context :is(.stat-label, .stat-value, .stat-help, .signal-interpretation) {
+  margin-block: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.deep-worker-archive .stat-value,
+.analytical-signals-panel .deep-current-context .stat-value {
+  font-size: clamp(1.05rem, 2vw, 1.45rem);
+}
+.direct-motion-grid figure figcaption,
+.deep-cohort-grid :is(h3, .stat-help) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.direct-motion-grid .direct-motion-scroll,
+.deep-cohort-grid :is(.table-scroll-wrap, .validation-table-wrap) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+}
+.direct-motion-grid .direct-motion-svg {
+  inline-size: 100%;
+  min-inline-size: min(100%, 30rem);
+}
+.direct-motion-grid .direct-stack-legend li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, max-content);
+}
+.direct-motion-grid .direct-stack-legend li > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.deep-cohort-grid table :is(th, td) { white-space: normal; overflow-wrap: break-word; }
+
+/* Visual collections retain real media and responsive grids, with no carousel at 390px. */
+.showcase-rankings :is(.leaderboard-layout, .character-rank-card, .character-rank-item, .rank-image-frame),
+.showcase-banners :is(.official-home-banner-card, .official-home-banner-head, .official-home-banner-item) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.showcase-rankings .character-rank-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-columns: auto;
+  grid-auto-flow: row;
+  gap: .5rem;
+  overflow: visible;
+  scroll-snap-type: none;
+}
+.showcase-rankings .character-rank-item {
+  grid-template-rows: clamp(6rem, 10vw, 8.5rem) auto auto auto;
+  align-content: start;
+}
+.showcase-rankings :is(.rank-image, .rank-fallback) {
+  min-block-size: 0;
+  max-inline-size: 100%;
+  object-fit: contain;
+}
+.showcase-rankings :is(.rank-traffic, .rank-metrics-dual) > * {
+  min-inline-size: 0;
+}
+.showcase-rankings :is(.rank-traffic, .rank-metrics-dual) :is(strong, small) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.showcase-banners .official-home-banner-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: .6rem;
+}
+.showcase-banners .official-home-banner-grid.single-col { grid-template-columns: minmax(0, 1fr); }
+.showcase-banners .official-home-banner-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+  gap: .4rem;
+  overflow: visible;
+  scroll-snap-type: none;
+}
+.showcase-banners .official-home-banner-item { inline-size: 100%; }
+.showcase-banners .official-home-banner-head { flex-wrap: wrap; }
+.showcase-banners .official-home-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+.showcase-banners .official-home-banner-media-wrap { inline-size: 100%; }
+.showcase-banners :is(.official-home-banner-thumb, .official-home-banner-video) {
+  object-fit: contain;
+}
+
+.shared-market-filter,
+.dashboard-ux .cohort-market-filter,
+[data-linked-filter] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .45rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+:is(.shared-market-filter, .cohort-market-filter, [data-linked-filter]) :is(button, a, select) {
+  box-sizing: border-box;
+  min-block-size: 2.25rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+:is(.shared-market-filter, .cohort-market-filter, [data-linked-filter]) [aria-pressed="true"] {
+  border-color: var(--accent, #62a8ff);
+  color: var(--text, #edf3fb);
+  text-decoration: underline;
+  text-underline-offset: .16em;
+}
+[data-link-context] {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .25rem .4rem;
+  max-inline-size: 100%;
+  color: var(--sub, #adbed2);
+  font-size: .8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+:is(.dashboard-inline-link, .assumptions-link, a[data-assumptions-link]) {
+  color: var(--accent, #62a8ff);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, .08em);
+  text-underline-offset: .17em;
+  overflow-wrap: anywhere;
+}
+:is(.showcase-rankings, .showcase-banners, .shared-market-filter, .cohort-market-filter,
+    [data-linked-filter], .revenue-assumption-toolbar, .deep-cohort-grid, .direct-motion-grid)
+  :is(a, button, input, select, summary, [tabindex]):focus-visible,
+:is(.dashboard-inline-link, .assumptions-link, a[data-assumptions-link]):focus-visible {
+  outline: 2px solid #b5ddff;
+  outline-offset: 2px;
+}
+:is(.deep-cohort-grid, .direct-motion-grid) :is(.table-scroll-wrap, .direct-motion-scroll):focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 680px) {
+  .showcase-rankings .leaderboard-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .showcase-rankings .character-rank-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .showcase-rankings .character-rank-item {
+    grid-template-rows: clamp(5.5rem, 26vw, 7rem) auto auto auto;
+  }
+  .showcase-rankings .rank-tooltip {
+    inline-size: min(12rem, 100%);
+    max-inline-size: 100%;
+    min-inline-size: 0;
+    inset-inline: 0 auto;
+    transform: translateY(8px);
+    overflow-wrap: anywhere;
+  }
+  .showcase-rankings .character-rank-item:is(:hover, :focus-visible) .rank-tooltip {
+    transform: none;
+  }
+  :is(.shared-market-filter, .cohort-market-filter, [data-linked-filter]) :is(button, a, select) {
+    min-block-size: 2.75rem;
+  }
+}
+
+
+
+.showcase-banner-placeholder{display:grid;place-items:center;min-height:100%;padding:1rem;color:var(--sub,#aabcce);font-size:.8rem;text-align:center;background:var(--panel-2,#142034)}
+
+/* Period controls operate only on their own table and chart above. */
+#direct-observation-latest{display:block;margin:20px 0 0;padding:clamp(11px,2vw,18px);border:1px solid #304258;border-radius:12px;background:#0c1726;color:#e6effb}
+#direct-observation-latest .direct-latest-header h2{margin:3px 0 5px}
+#direct-observation-latest>figure{padding:0;border:0;background:none;margin-top:14px}
+#direct-observation-latest>figure+figure{border-top:1px solid #304258;padding-top:14px}
+#direct-observation-latest .direct-motion-scroll{max-inline-size:900px}

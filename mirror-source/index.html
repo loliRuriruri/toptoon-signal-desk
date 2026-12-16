@@ -107,8 +107,11 @@
         <section class="dashboard-group" id="group-character-ip" aria-labelledby="group-character-ip-title" tabindex="-1">
           <div class="dashboard-group-heading">
             <h3 id="group-character-ip-title">캐릭터·IP</h3>
-            <p>캐릭터의 출시 경과와 작품별 공개 대화 누적을 확인합니다. <a class="dashboard-inline-link" href="#view=characters&amp;market=all">캐릭터·작품 검색</a></p>
+            <p>캐릭터의 출시 경과와 작품별 공개 대화 누적을 확인합니다. <a class="dashboard-inline-link" data-link-context="catalog" href="#view=characters&amp;market=all">캐릭터·작품 검색</a></p>
           </div>
+          <div id="showcase-context" class="showcase-context"></div>
+          <section id="showcase-ranking" class="panel showcase-rankings" aria-label="캐릭터 공개 대화 순위"></section>
+          <div id="showcase-banner-slot"></div>
           <section id="section-cohort-ip" class="panel cohort-ip-panel" aria-live="polite"></section>
         </section>
         <section class="dashboard-group" id="group-history" aria-labelledby="group-history-title" tabindex="-1">
@@ -137,6 +140,7 @@
           <p class="section-note" id="validation-caveat"></p>
           <div class="stats-grid" id="validation-kpi-grid" aria-live="polite"></div>
         </div>
+        <div id="investment-linked-context"></div>
         <nav class="dashboard-group-nav investment-nav" aria-label="투자·공시 구역으로 이동">
           <a href="#view=validation&amp;market=all&amp;section=validation-title" data-dashboard-section="validation-title" aria-current="location">공식 공시·주가</a>
           <a href="#view=validation&amp;market=all&amp;section=group-investment-scenarios" data-dashboard-section="group-investment-scenarios">가정 시나리오</a>

@@ -63,6 +63,9 @@ const state = {
   v3RecognitionMode: "gross",
   v3Params: null,
   trendSegment: "week",
+  sharedRate: null,
+  linkedCharacter: null,
+  linkedEvent: "",
   dashboardSection: "",
   countryTrendMode: "absolute",
   revenueAssumptions: null,
@@ -91,6 +94,7 @@ let records = [];
 let groups = [];
 let lastTrigger = null;
 let activeDialog = null;
+let preserveSelectionOnDialogClose = false;
 const chartScrollState = new Map();
 
 function syncColumnChartScrolls() {
@@ -173,11 +177,15 @@ function loadRevenueAssumptions() {
 
 function revenueAssumptions() {
   if (!state.revenueAssumptions) state.revenueAssumptions = loadRevenueAssumptions();
-  return state.revenueAssumptions;
+  if (state.sharedRate == null) return state.revenueAssumptions;
+  const mid = state.sharedRate, base = state.revenueAssumptions;
+  return { ...base, unitMid:mid, unitLow:Math.min(base.unitLow,mid), unitHigh:Math.max(base.unitHigh,mid) };
 }
 
 function saveRevenueAssumptions(next) {
   state.revenueAssumptions = normalizeRevenueAssumptions(next, revenueAssumptions());
+  state.sharedRate = state.revenueAssumptions.unitMid;
+  writeHash();
   try {
     window.localStorage.setItem(REVENUE_ASSUMPTION_STORAGE_KEY, JSON.stringify(state.revenueAssumptions));
   } catch {
@@ -187,6 +195,8 @@ function saveRevenueAssumptions(next) {
 
 function resetRevenueAssumptions() {
   state.revenueAssumptions = defaultRevenueAssumptions();
+  state.sharedRate = null;
+  writeHash();
   try {
     window.localStorage.removeItem(REVENUE_ASSUMPTION_STORAGE_KEY);
   } catch {
@@ -470,7 +480,7 @@ function bindEvents() {
 
   els.marketTabs.forEach((button) => {
     button.addEventListener("click", () => {
-      state.market = button.dataset.market;
+      setSharedMarket(button.dataset.market);
       state.work = "";
       syncControls();
       render();
@@ -481,9 +491,7 @@ function bindEvents() {
 
   els.statsMarketTabs.forEach((button) => {
     button.addEventListener("click", () => {
-      state.statsMarket = button.dataset.statsMarket;
-      state.leaderboardMarket = state.statsMarket;
-      state.leaderboardOverride = false;
+      setSharedMarket(button.dataset.statsMarket);
       syncControls();
       renderStatsDashboard();
       bindResultButtons();
@@ -582,15 +590,32 @@ function bindEvents() {
   });
 
   document.addEventListener("click", (event) => {
+    if (event.target.closest("[data-link-context]")) {
+      // The actual href preserves market, grain and approved display assumptions on both origins.
+      if (event.target.closest("[data-link-context='catalog-character']") && els.dialog?.open) {
+        preserveSelectionOnDialogClose = true;
+        closeDialog();
+      }
+    }
+    const sharedPick = event.target.closest("[data-shared-market]");
+    if (sharedPick && Object.hasOwn(MARKET_META,sharedPick.dataset.sharedMarket)) {
+      setSharedMarket(sharedPick.dataset.sharedMarket);
+      syncControls();
+      render();
+      writeHash();
+      document.querySelector("#investment-linked-context [data-shared-market][aria-pressed=true]")?.focus({preventScroll:true});
+      return;
+    }
     const leaderboardMarketButton = event.target.closest("[data-leaderboard-market]");
     if (leaderboardMarketButton) {
       const nextMarket = leaderboardMarketButton.dataset.leaderboardMarket;
       if (MARKET_META[nextMarket]) {
-        state.leaderboardMarket = nextMarket;
-        state.leaderboardOverride = nextMarket !== state.statsMarket;
-        renderStatsDashboard();
-        bindResultButtons();
+        setSharedMarket(nextMarket);
+        syncControls();
+        render();
+        syncOpenDialogToSource("stats");
         writeHash();
+        document.querySelector("#showcase-ranking [data-leaderboard-market].is-active, #showcase-ranking [data-leaderboard-market][aria-pressed=true]")?.focus({preventScroll:true});
       }
       return;
     }
@@ -632,6 +657,7 @@ function bindEvents() {
       const mode = revModeBtn.dataset.revenueMode;
       if (mode && state.revenueViewMode !== mode) {
         state.revenueViewMode = mode;
+        writeHash();
         renderStatsDashboard();
         bindResultButtons();
       }
@@ -912,6 +938,11 @@ function bindEvents() {
     if (lastTrigger) lastTrigger.focus();
     lastTrigger = null;
     activeDialog = null;
+    if (!preserveSelectionOnDialogClose && state.linkedCharacter) {
+      state.linkedCharacter = null;
+      writeHash();
+    }
+    preserveSelectionOnDialogClose = false;
   });
 
   els.apiSettingsForm?.addEventListener("submit", saveApiSettings);
@@ -1001,6 +1032,7 @@ function bindEvents() {
 
   initMotionPrompt();
   window.addEventListener("hashchange", revealDashboardAnchor);
+  window.addEventListener("hashchange", restoreLinkedCharacter);
   revealDashboardAnchor();
 }
 
@@ -1038,6 +1070,7 @@ async function load() {
     syncControls();
     render();
     revealDashboardAnchor();
+    restoreLinkedCharacter();
   } catch (error) {
     showLoadError(error);
   }
@@ -1318,6 +1351,12 @@ function buildGroups(allRecords) {
   return builtGroups;
 }
 
+function setSharedMarket(market) {
+  if (!Object.hasOwn(MARKET_META,market)) return;
+  state.market = state.statsMarket = state.leaderboardMarket = market;
+  state.leaderboardOverride = false;
+}
+
 function readHash() {
   const raw = window.location.hash.replace(/^#/, "");
   const params = new URLSearchParams(raw);
@@ -1333,14 +1372,19 @@ function readHash() {
   const nextMarket = params.get("market") || legacyMarket;
   const nextLeaderboardMarket = params.get("rank");
   const nextStatsMarket = params.get("scope");
-  const hasValidRank = Boolean(MARKET_META[nextLeaderboardMarket]);
-  const hasValidScope = Boolean(MARKET_META[nextStatsMarket]);
-  state.view = VIEW_META[nextView] && !(PUBLIC_READ_ONLY && nextView === "settings") ? nextView : state.view;
-  if (!nextView && legacyMarket && MARKET_META[legacyMarket]) state.view = "characters";
-  state.market = MARKET_META[nextMarket] ? nextMarket : state.market;
-  state.statsMarket = hasValidScope ? nextStatsMarket : (hasValidRank || (!bare && nextView === "stats")) ? "all" : state.statsMarket;
-  state.leaderboardMarket = hasValidRank ? nextLeaderboardMarket : state.statsMarket;
-  state.leaderboardOverride = hasValidRank && nextLeaderboardMarket !== state.statsMarket;
+  state.view = Object.hasOwn(VIEW_META,nextView) && !(PUBLIC_READ_ONLY && nextView === "settings") ? nextView : state.view;
+  if (!nextView && legacyMarket && Object.hasOwn(MARKET_META,legacyMarket)) state.view = "characters";
+  const first = state.view === "characters" ? nextMarket : (nextStatsMarket || nextLeaderboardMarket || nextMarket);
+  if (first && Object.hasOwn(MARKET_META,first)) setSharedMarket(first);
+  else if (!bare && nextView) setSharedMarket("all");
+  const basis = params.get("basis");
+  if (basis === "cumulative" || basis === "recent") state.revenueViewMode=basis;
+  const rate = params.get("rate");
+  state.sharedRate = /^\d{1,7}$/.test(rate || "") && Number(rate)>0 && Number(rate)<=1000000 ? Number(rate) : null;
+  const id = params.get("character");
+  state.linkedCharacter = /^[1-9]\d{0,7}$/.test(id || "") ? Number(id) : null;
+  const eventDate = params.get("event");
+  state.linkedEvent = /^2026-\d{2}-\d{2}$/.test(eventDate || "") && state.dashboardSection === "section-launch" ? eventDate : "";
   state.q = params.get("q") || "";
   state.work = params.get("work") || "";
   state.sort = params.get("sort") || state.sort;
@@ -1356,7 +1400,11 @@ function writeHash() {
   if (state.work) params.set("work", state.work);
   if (state.sort !== "views-desc") params.set("sort", state.sort);
   if (state.dashboardSection && DASHBOARD_SECTION_VIEW[state.dashboardSection] === state.view) params.set("section", state.dashboardSection);
-  if (state.trendSegment !== "week" && state.view === "stats") params.set("period", state.trendSegment);
+  if (state.trendSegment !== "week") params.set("period", state.trendSegment);
+  if (state.sharedRate != null) params.set("rate",state.sharedRate);
+  if (state.revenueViewMode === "cumulative") params.set("basis","cumulative");
+  if (state.linkedCharacter && state.view === "characters") params.set("character",state.linkedCharacter);
+  if (state.linkedEvent && state.dashboardSection === "section-launch") params.set("event",state.linkedEvent);
   const next = `#${params.toString()}`;
   if (window.location.hash !== next) history.replaceState(null, "", next);
 }
@@ -1380,13 +1428,13 @@ function syncControls() {
 const DASHBOARD_SECTION_VIEW = Object.freeze({
   "group-activity":"stats", "group-character-ip":"stats", "group-history":"stats",
   "section-overview":"stats", "section-trends":"stats", "section-launch":"stats",
-  "section-markets":"stats", "section-signals":"stats", "section-multi-history":"stats", "section-cohort-ip":"stats",
+  "section-markets":"stats", "section-signals":"stats", "section-multi-history":"stats", "section-cohort-ip":"stats", "showcase-banners":"stats", "showcase-ranking":"stats",
   "validation-title":"validation", "section-revenue":"validation", "group-investment-scenarios":"validation"
 });
 const DASHBOARD_SECTION_GROUP = Object.freeze({
   "section-overview":"group-activity", "section-trends":"group-activity",
   "section-launch":"group-activity", "section-markets":"group-activity",
-  "section-signals":"group-history", "section-multi-history":"group-history", "section-cohort-ip":"group-character-ip",
+  "section-signals":"group-history", "section-multi-history":"group-history", "section-cohort-ip":"group-character-ip", "showcase-banners":"group-character-ip", "showcase-ranking":"group-character-ip",
   "section-revenue":"group-investment-scenarios"
 });
 function dashboardDestination(target) {
@@ -1396,11 +1444,34 @@ function dashboardDestination(target) {
   params.set("market", state.market);
   if (state.statsMarket !== "all") params.set("scope", state.statsMarket);
   if (state.leaderboardOverride && state.leaderboardMarket !== state.statsMarket) params.set("rank", state.leaderboardMarket);
-  if (state.trendSegment !== "week" && view === "stats") params.set("period", state.trendSegment);
+  if (state.trendSegment !== "week") params.set("period", state.trendSegment);
+  if (state.sharedRate != null) params.set("rate",state.sharedRate);
   params.set("section", target);
   return "#" + params.toString();
 }
+function linkedContextHref(view, id=null, eventDate="") {
+  if (view === "scenario") {
+    const params=new URLSearchParams(dashboardDestination("section-revenue").slice(1));
+    params.set("rate", String(revenueAssumptions().unitMid));
+    params.set("basis","cumulative");
+    return "#"+params.toString();
+  }
+  if (view === "history") {
+    const params=new URLSearchParams(dashboardDestination("section-launch").slice(1));
+    if (/^2026-\d{2}-\d{2}$/.test(eventDate)) params.set("event", eventDate);
+    return "#"+params.toString();
+  }
+  const params = new URLSearchParams({view:"characters",market:state.statsMarket});
+  if (state.statsMarket !== "all") params.set("scope",state.statsMarket);
+  if (state.trendSegment !== "week") params.set("period",state.trendSegment);
+  if (state.sharedRate != null) params.set("rate",state.sharedRate);
+  if (Number.isSafeInteger(id) && id>0 && id<100000000) params.set("character",id);
+  return "#"+params.toString();
+}
 function syncDashboardGroups() {
+  for (const a of document.querySelectorAll("[data-link-context='catalog'],[data-link-context='scenario']")) {
+    a.href=linkedContextHref(a.dataset.linkContext);
+  }
   const current = DASHBOARD_SECTION_GROUP[state.dashboardSection] || state.dashboardSection;
   for (const link of document.querySelectorAll("a[data-dashboard-section]")) {
     const section = link.dataset.dashboardSection;
@@ -1413,7 +1484,8 @@ function syncDashboardGroups() {
 }
 function revealDashboardAnchor() {
   syncDashboardGroups();
-  const target = state.dashboardSection ? document.getElementById(state.dashboardSection) : null;
+  const target = (state.linkedEvent && document.getElementById("milestone-"+state.linkedEvent)) ||
+    (state.dashboardSection ? document.getElementById(state.dashboardSection) : null);
   if (!target) return;
   requestAnimationFrame(() => {
     if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
@@ -1422,6 +1494,18 @@ function revealDashboardAnchor() {
   });
 }
 
+function restoreLinkedCharacter() {
+  if (!dataset || state.view!=="characters" || !state.linkedCharacter) {
+    if (els.dialog?.open && activeDialog?.linkedFromRoute) {
+      preserveSelectionOnDialogClose=true;
+      closeDialog();
+    }
+    return;
+  }
+  if (els.dialog?.open && activeDialog?.group?.id===state.linkedCharacter) return;
+  openDialog(state.linkedCharacter,document.querySelector('[data-view="characters"]'),state.statsMarket);
+  if (activeDialog) activeDialog.linkedFromRoute=true;
+}
 function render() {
   if (!dataset) return;
   els.statsView.hidden = state.view !== "stats";
@@ -1682,12 +1766,24 @@ function renderStatsDashboard() {
   renderStatsMarketSummary();
 
   els.statsDashboard.innerHTML = [renderRevenuePanel(), renderCompletionPanel()].join("");
+  renderShowcaseContext(currentMarket);
   const activitySupporting = document.getElementById("activity-supporting-data");
   if (activitySupporting) activitySupporting.innerHTML = [renderGlobalPanel(),renderGrowthPanel(),renderTotalsPanel()].join("");
 
   syncColumnChartScrolls();
 }
 
+function renderShowcaseContext(market) {
+  const ctx=document.getElementById("showcase-context");
+  const rank=document.getElementById("showcase-ranking");
+  const banner=document.getElementById("showcase-banner-slot");
+  const invest=document.getElementById("investment-linked-context");
+  if (ctx) ctx.innerHTML=`<p><strong>${escapeHtml(MARKET_META[market].label)}</strong> · 스냅샷 ${escapeHtml(formatDateTime(dataset?.generated_at))} · 추세 보기 ${({day:"일간",week:"주간",month:"월간"})[state.trendSegment]}<br><small>순위와 환산 카드는 현재 누적 스냅샷 기준입니다. 일·주·월 선택으로 순위 기간을 바꾸지 않습니다.</small></p><a class="assumptions-link" data-link-context="scenario" href="${escapeAttr(linkedContextHref("scenario"))}">이 시장의 금액 환산 보기 · 가정</a>`;
+  if (rank) rank.innerHTML=renderCharacterLeaderboard();
+  if (banner) banner.innerHTML=renderShowcaseBanners(market,state.trendSegment);
+  if (invest) invest.innerHTML=`<div class="showcase-context"><p><strong>공식 공시·주가는 기업 기준</strong> · 시장 선택은 아래 활동 환산과 캐릭터 자료에 적용됩니다.</p><nav class="shared-market-filter" aria-label="활동 환산 시장">${["all",...MARKET_ORDER].map(k=>`<button type="button" class="tab-button" data-shared-market="${k}" aria-pressed="${market===k}">${escapeHtml(MARKET_META[k].label)}</button>`).join("")}</nav></div>`;
+  syncDashboardGroups();
+}
 function statsMarketRecords(market) {
   return market === "all" ? records : recordsForMarket(market);
 }
@@ -1882,7 +1978,6 @@ function renderStatsMarketSummary() {
   const targetMarkets = market === "all" ? MARKET_ORDER : [market];
   const allDailyDeltas = getDailyMarketDeltas("all");
   const observedCards = targetMarkets.map((key) => renderObservedMarketCard(key, allDailyDeltas)).join("");
-  const homeBannerCards = targetMarkets.map(renderOfficialHomeBannerCard).join("");
   const promotionCards = targetMarkets.map(renderOfficialPromotionCard).join("");
 
   els.statsMarketDefinition.innerHTML = `
@@ -1906,7 +2001,7 @@ function renderStatsMarketSummary() {
           <strong>공식 홈 상단 배너</strong>
           <span>각국 공식 홈에서 이번 갱신에 확인된 제목·이미지·배지</span>
         </div>
-        <div class="official-home-banner-grid${market === "all" ? "" : " single-col"}">${homeBannerCards}</div>
+        <a class="dashboard-inline-link" data-dashboard-section="showcase-banners" href="${escapeAttr(dashboardDestination("showcase-banners"))}">이 시장의 공식 홈 배치 순서 보기</a>
       </section>
       <section class="event-promotion-section" aria-label="공식 프로모션 감지">
         <div class="event-section-heading">
@@ -3275,7 +3370,6 @@ function renderIrCoinMixReference(coinMix) {
 function renderRevenuePanel() {
   const revenue = statsData.revenue_nowcast || {};
   const extrapolationDays = revenue.daily?.length || 0;
-  const byCharacter = statsData.revenue_by_character || {};
   const coinMix = statsData.coin_mix_ramp || {};
   const market = MARKET_META[state.statsMarket] ? state.statsMarket : "all";
   const marketLabel = MARKET_META[market].label;
@@ -3285,7 +3379,7 @@ function renderRevenuePanel() {
       <div class="panel-heading compact-heading">
         <div>
           <p class="section-kicker">01 · 활동 환산 시나리오</p>
-          <h2>추정 환산액 범위와 인기 캐릭터</h2>
+          <h2>시장별 활동 환산 · 가정</h2>
         </div>
         <span class="data-pill warning">${extrapolationDays ? `관측 ${extrapolationDays}일 · 30일 표준 환산` : "표본 대기"} · 가정 시나리오</span>
       </div>
@@ -3293,7 +3387,6 @@ function renderRevenuePanel() {
       ${renderRevenueAssumptionControls()}
       <div class="chart-grid chart-grid-primary">
         ${renderRevenueBand(revenue)}
-        ${renderCharacterLeaderboard(byCharacter)}
       </div>
       ${renderP3V3MonetizationCard()}
       ${renderTurnsComparisonCard()}
@@ -4192,6 +4285,54 @@ function promotionPreviewSources(market, item) {
   };
 }
 
+function renderShowcaseBanners(market, period) {
+  const hosts = {kr:"chat.toptoon.com",jp:"chat.toptoon.jp",global:"chat.global.toptoon.com",tw:"chat.toptoon.net"};
+  const labels = {kr:"한국",jp:"일본",global:"글로벌",tw:"대만"};
+  const grouped = Object.hasOwn(hosts,market) ? [market] : Object.keys(hosts);
+  const labelPeriod = ({day:"일간",daily:"일간",week:"주간",weekly:"주간",month:"월간",monthly:"월간","24h":"24시간","7d":"7일","30d":"30일"})[String(period || "").toLowerCase()];
+  const safeLink = (raw, key) => {
+    if (!raw || typeof raw !== "string") return "";
+    try {
+      const u = new URL(raw);
+      if (u.protocol !== "https:" || u.host !== hosts[key] || u.username || u.password || u.search || u.hash) return "";
+      return (/^\/(?:character|chat|asp)(?:\/[a-z0-9_-]+){1,4}\/?$/i.test(u.pathname) || u.pathname === "/") ? u.href : "";
+    } catch { return ""; }
+  };
+  const localImage = (value,key) => typeof value === "string"
+    && new RegExp("^assets/home-banners/" + key + "/[A-Za-z0-9][A-Za-z0-9._-]*[.](?:jpe?g|png|webp|avif)$","i").test(value)
+    && !value.includes("..");
+  const marketMarkup = grouped.map(key => {
+    const source = officialHomeBannersData?.markets?.[key];
+    const homepage = safeLink(source?.homepage_url,key);
+    const at = Date.parse(source?.observed_at);
+    const observed = Number.isFinite(at) ? escapeHtml(new Intl.DateTimeFormat("ko-KR", {
+      dateStyle:"medium", timeStyle:"short",timeZone:"Asia/Seoul"
+    }).format(new Date(at))) + " KST" : "미확인";
+    const counts = new Map();
+    const records = Array.isArray(source?.items) ? source.items : [];
+    for (const item of records) if (Number.isSafeInteger(item?.position) && item.position > 0) counts.set(item.position,(counts.get(item.position)||0)+1);
+    const items = records
+      .filter(item => Number.isSafeInteger(item?.position) && item.position > 0 && item.position <= 6 && counts.get(item.position) === 1)
+      .sort((a,b) => a.position-b.position);
+    const cards = items.map(item => {
+      const title = typeof item.title === "string" && item.title.trim() ? item.title : "공식 홈 배너 " + item.position;
+      const href = safeLink(item.detail_url,key);
+      const asset = `<span class="showcase-banner-image">${localImage(item.image_url,key) ? `<img src="${escapeAttr(item.image_url)}" alt="" loading="lazy" decoding="async">` : '<span class="showcase-banner-placeholder">공개 이미지 없음</span>'}<small>${item.position}번 배치</small></span><strong class="showcase-banner-title">${escapeHtml(title)}</strong>`;
+      return `<li class="showcase-banner-tile" data-banner-position="${item.position}">${href ? `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeAttr(labels[key] + ' ' + item.position + '번 배너: ' + title)}">${asset}</a>` : asset}</li>`;
+    }).join("");
+    const status = source?.status === "partial" ? " · 일부만 확인" : source?.status === "unavailable" ? " · 확인 불가" : "";
+    return `<section class="showcase-banner-market" data-banner-market="${key}">
+      <div class="showcase-banner-market-head"><h4>${labels[key]}</h4><small>관측 ${observed}${status}</small>${homepage ? `<a href="${escapeAttr(homepage)}" target="_blank" rel="noopener noreferrer">공식 홈 열기</a>` : ""}</div>
+      ${cards ? `<ol class="showcase-banner-list" aria-label="${labels[key]} 공식 홈 배치 순서">${cards}</ol>` : `<p class="stat-help">표시 가능한 공식 배너 배치를 확인하지 못했습니다.</p>`}
+    </section>`;
+  }).join("");
+  return `<section class="showcase-banners" id="showcase-banners" aria-label="공식 홈 배너 배치">
+    <h3>공식 홈 배너 배치</h3>
+    <p class="stat-help">시장별 공식 홈 상단의 최신 관측 1~6번 배치입니다. 클릭·조회 인기 순위가 아닙니다. ${labelPeriod ? escapeHtml(labelPeriod) + " 필터는 적용되지 않습니다." : "기간별 배너 이력은 제공되지 않습니다."}</p>
+    ${marketMarkup}
+  </section>`;
+}
+
 function renderOfficialHomeBannerCard(market) {
   const meta = MARKET_META[market];
   const observation = officialHomeBannersData?.markets?.[market] || null;
@@ -4534,6 +4675,10 @@ const HISTORICAL_BASE_WEEKS = [
   { week: "W34", label: "08.17~08.23", views: 10650000, chats: 95500, event: "성장 정체 구간" }
 ];
 
+function canCompareWeeklyRows(row, prior) {
+  return row?.days===7 && prior?.days===7 &&
+    Number(row.week.slice(1))-Number(prior.week.slice(1))===1;
+}
 function renderWeeklyEventDetails(week, fallback = "") {
   const days = week.days;
   const coverage = Number.isInteger(days) && days >= 1 && days < 7 ? " · 부분 관측 " + days + "/7일" : "";
@@ -5056,9 +5201,14 @@ function renderDirectMotionPatterns(market) {
   const total = latest?.mix?.reduce((a,b)=>a+b,0);
   const stack = total > 0 ? `<div class="direct-stack-track" aria-hidden="true">${latest.mix.map((n,i)=>`<span style="--direct-chart-color:${colors[i]};width:${100*n/total}%"></span>`).join("")}</div>` : "";
   const scope = latest?.actualAt ? new Intl.DateTimeFormat("ko-KR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Seoul"}).format(new Date(latest.actualAt)) : "";
-  return `<section class="direct-motion-grid" aria-label="직접 관측 시각화">
+  return `<section class="direct-motion-grid" id="direct-observation-latest" aria-labelledby="direct-observation-latest-title">
+    <header class="direct-latest-header">
+      <p class="section-kicker">직접 관측</p>
+      <h2 id="direct-observation-latest-title">최신 관측 · 기간 탭과 별개</h2>
+      <p class="stat-help">최근 14일(KST) 중 확인한 ${escapeHtml(label)}의 공개 조회·대화 증가입니다. 하루 전체 수치는 아닙니다.</p>
+    </header>
     <figure data-motion-spec="230" id="direct-motion-combo">
-      <figcaption><strong>직접 관측 · 조회와 대화</strong><small>${escapeHtml(label)} · 최근 14일(KST)의 직접 관측분 · 아래 기간별 추세와 별도</small></figcaption>
+      <figcaption><strong>조회와 대화</strong></figcaption>
       <div class="direct-motion-legend"><span class="direct-legend-bar">막대 조회 · 왼쪽 축</span><span class="direct-legend-line">선·점 대화 · 오른쪽 축</span><span>단위: 회 · 하루 전체 아님</span></div>
       ${data.length ? `<div class="direct-motion-scroll" tabindex="0" role="region" aria-label="직접 조회·대화 차트 가로 스크롤">
         <svg class="direct-motion-svg" viewBox="0 0 620 192" role="img" aria-label="직접 조회는 왼쪽 축 막대, 대화는 오른쪽 축 선 또는 점. 각각 회 단위">
@@ -5068,16 +5218,16 @@ function renderDirectMotionPatterns(market) {
         </svg>
       </div>` : `<p class="stat-help">대조 가능한 직접 관측구간이 없습니다.</p>`}
       <p class="stat-help">관측 시간·구간 수가 같은 연속 일자에서만 선을 연결합니다. 비어 있는 관측은 0이 아닙니다.</p>
-      ${data.length ? `<ul class="direct-motion-values" aria-label="최근 확인 관측값 네 건까지">${data.slice(-4).map(r=>`<li>${r.date} · 조회 ${fmt(r.view)}회 · 대화 ${fmt(r.chat)}회 · ${r.count}구간</li>`).join("")}</ul>` : ""}
+      ${data.length ? `<ul class="direct-motion-values" aria-label="최근 확인 관측값 네 건까지">${data.slice(-4).map(r=>`<li>${r.date} · 조회 ${fmt(r.view)}회 ${market === "all" && latest?.date === r.date && total === r.chat ? " · 대화는 아래 시장별 합계 참조" : " · 대화 " + fmt(r.chat) + "회"} · ${r.count}구간</li>`).join("")}</ul>` : ""}
     </figure>
-    <figure data-motion-spec="232" id="direct-motion-market-mix">
+    ${market === "all" ? `<figure data-motion-spec="232" id="direct-motion-market-mix">
       <figcaption><strong>시장별 대화 구성 · 100%</strong><small>동일한 직접 관측구간의 한국·일본·글로벌·대만만 사용</small></figcaption>
       ${rows.length && (!latest || latest.date !== rows.at(-1).date) ? `<p class="stat-help">최신일 ${rows.at(-1).date}: 4시장 동일구간 확인 불가로 비중 보류.</p>` : ""}
       ${latest ? `<p class="direct-motion-evidence">${latest.date} KST · ${latest.count}개 동일 구간 · 마지막 수집 ${escapeHtml(scope)} · 합계 ${fmt(total)}회</p>
       ${stack}${total === 0 ? `<p class="stat-help">확인된 합계가 0회라 비중을 정의할 수 없습니다.</p>` : ""}
       <ul class="direct-stack-legend">${latest.mix.map((n,i)=>`<li><span style="--direct-chart-color:${colors[i]}">${names[i]}</span><strong>${fmt(n)}회</strong><small>${total > 0 ? showPct(n,total) : "비중 없음"}</small></li>`).join("")}</ul>
       <small>분모: 같은 구간의 4시장 공개 chatCount 증가분 합계. 비중은 반올림 표시합니다.</small>` : `<p class="stat-help">동일 구간의 4시장 값과 합계를 모두 확인할 수 없어 비중을 보류합니다.</p>`}
-    </figure>
+    </figure>` : ""}
   </section>`;
 }
 
@@ -5139,11 +5289,11 @@ function renderTrendSegmentSection(market) {
               const isLatest = idx === weekly.length - 1;
               const wowViewsChart = w.wowViews;
               const prior = idx > 0 ? weekly[idx - 1] : null;
-              const canCompare = w.days === 7 && prior?.days === 7 && Number(w.week.slice(1)) - Number(prior.week.slice(1)) === 1;
+              const canCompare = canCompareWeeklyRows(w,prior);
               const isUp = Number(wowViewsChart) >= 0;
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}">${canCompare && wowViewsChart != null ? (isUp ? "+" : "") + wowViewsChart + "%" : "—"}</span>
+                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}">${canCompare && wowViewsChart != null ? (isUp ? "+" : "") + wowViewsChart + "%" : "비교 불가"}</span>
                   <div class="weekly-track">
                     <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${w.week}: 활동 ${formatNumber(w.views)}회 / 대화 ${formatNumber(w.chats)}회`)}"></span>
                   </div>
@@ -5171,7 +5321,7 @@ function renderTrendSegmentSection(market) {
               <tbody>
                 ${weekly.slice().reverse().map((w, idx, arr) => {
                   const prior = arr[idx+1];
-                  const canCompare = w.days === 7 && prior?.days === 7 && Number(w.week.slice(1)) - Number(prior.week.slice(1)) === 1;
+                  const canCompare = canCompareWeeklyRows(w,prior);
                   const viewsDiffVal = w.viewsDiffMtd != null ? w.viewsDiffMtd : w.viewsDiff;
                   const wowViewsVal = w.mtdWoWViews != null ? w.mtdWoWViews : w.wowViews;
                   const chatsDiffVal = w.chatsDiffMtd != null ? w.chatsDiffMtd : w.chatsDiff;
@@ -5225,7 +5375,7 @@ function renderTrendSegmentSection(market) {
               const dayOfWeek = d.label.includes("(") ? d.label.slice(d.label.indexOf("(")) : "";
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}" title="전일 대비">${dodNum == null ? "—" : (isUp ? "+" : "") + dodNum + "%"}</span>
+                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}" title="전일 대비">${dodNum == null ? "비교 불가" : (isUp ? "+" : "") + dodNum + "%"}</span>
                   <div class="weekly-track">
                     <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${d.date}: 활동 +${formatNumber(d.views)}회 / 참여 +${formatNumber(d.chats)}회 / 7D평균 +${formatNumber(d.ma7Views)}회`)}"></span>
                   </div>
@@ -5372,8 +5522,8 @@ function renderTrendSegmentSection(market) {
       </div>
     </div>
     <p class="section-note">과거 구간은 외부 Worker와 일부 시장별 추정치를 포함합니다. 중간 공백은 0으로 채우지 않으며, 부분 관측끼리의 증감은 성장률로 해석하지 마세요.</p>
-    ${renderDirectMotionPatterns(market)}
     ${viewHtml}
+    ${renderDirectMotionPatterns(market)}
   `;
 }
 
@@ -5403,10 +5553,11 @@ function renderGrowthSinceLaunch() {
 
     <div class="milestone-timeline">
       ${milestones.map((m) => `
-        <div class="milestone-card${m.isLatest ? " is-latest" : ""}">
+        <div id="milestone-${escapeAttr(m.date.slice(0,10).replaceAll(".","-"))}" class="milestone-card${m.isLatest ? " is-latest" : ""}">
           <span class="milestone-date">📅 ${escapeHtml(m.date)}</span>
           <strong class="milestone-title">${escapeHtml(m.title)}</strong>
           <p class="milestone-desc">${escapeHtml(m.desc)}</p>
+          <a class="dashboard-inline-link" href="${escapeAttr(linkedContextHref("history",null,m.date.slice(0,10).replaceAll(".","-")))}">이 이벤트 링크</a>
         </div>
       `).join("")}
     </div>
@@ -5431,7 +5582,7 @@ function renderMarketsAndMultiSection(market) {
       key: "kr",
       name: "한국",
       flag: "🇰🇷",
-      val: `+${formatCompact(latestWeek.kr)} / 주`,
+      val: `+${formatCompact(latestWeek.kr)}회`,
       sub: `과거 비교 참고 · 본진 활동`,
       color: "#38bdf8"
     },
@@ -5439,7 +5590,7 @@ function renderMarketsAndMultiSection(market) {
       key: "jp",
       name: "日本",
       flag: "🇯🇵",
-      val: `+${formatCompact(latestWeek.jp)} / 주`,
+      val: `+${formatCompact(latestWeek.jp)}회`,
       sub: `과거 비교 참고 · 해외 1위 주력 시장`,
       color: "#f43f5e"
     },
@@ -5447,7 +5598,7 @@ function renderMarketsAndMultiSection(market) {
       key: "tw",
       name: "台灣",
       flag: "🇹🇼",
-      val: `+${formatCompact(latestWeek.tw)} / 주`,
+      val: `+${formatCompact(latestWeek.tw)}회`,
       sub: `과거 비교 참고 · 중화권 안정 기여`,
       color: "#10b981"
     },
@@ -5455,7 +5606,7 @@ function renderMarketsAndMultiSection(market) {
       key: "global",
       name: "Global",
       flag: "🌍",
-      val: `+${formatCompact(latestWeek.global)} / 주`,
+      val: `+${formatCompact(latestWeek.global)}회`,
       sub: `과거 비교 참고 · 영문권 트랙션`,
       color: "#a855f7"
     }
@@ -5497,7 +5648,7 @@ function renderMarketsAndMultiSection(market) {
   const overseasSummaryCard = currentMode === "absolute" ? {
     flag: "🌏",
     name: "해외 합산 활동량",
-    val: `+${formatCompact(latestOverseas)} / 주`,
+    val: `+${formatCompact(latestOverseas)}회`,
     sub: `해외가 국내(${formatCompact(latestWeek.kr)}) ${latestOverseas > latestWeek.kr ? "초과" : "점유"} (과거 비교 참고)`,
     badge: latestOverseas > latestWeek.kr ? "국내 초과" : "해외 비중",
     color: "#f59e0b"
@@ -5525,7 +5676,7 @@ function renderMarketsAndMultiSection(market) {
         <button type="button" class="segment-btn${currentMode === "share" ? " is-active" : ""}" aria-pressed="${currentMode === "share"}" data-country-mode="share">국가별 비중 (Share)</button>
       </div>
     </div>
-    <p class="section-note">4개 시장의 주간 공개 활동량과 비중을 전환해 비교할 수 있습니다.</p>
+    <p class="section-note">막대 위 숫자는 해당 주에 관측된 합계입니다. 최신 ${escapeHtml(latestWeek.week)} ${latestWeek.days ?? "미확인"}/7일입니다. 과거의 시장별 추정치를 더한 값은 통합 추세의 전체 추정값과 다를 수 있습니다. 전주와 이번 주 모두 7일 관측일 때만 증감률을 표시합니다.</p>
 
     <div class="country-kpi-grid">
       ${marketCards.map((c) => `
@@ -5629,12 +5780,13 @@ function renderMarketsAndMultiSection(market) {
               <th scope="col">🇯🇵 日本 (JP)</th>
               <th scope="col">🇹🇼 台灣 (TW)</th>
               <th scope="col">🌍 Global</th>
-              <th scope="col">${currentMode === "absolute" ? "🌐 4개국 합계 (WoW 증감)" : "🌏 해외 합산 비중"}</th>
+              <th scope="col">${currentMode === "absolute" ? "🌐 4개국 시장별 합산 · 전주 대비" : "🌏 해외 합산 비중"}</th>
               <th scope="col">핵심 이벤트 / 진단</th>
             </tr>
           </thead>
           <tbody>
-            ${countryWeeklyData.slice().reverse().map((w) => {
+            ${countryWeeklyData.slice().reverse().map((w,i,all) => {
+              const comparable = canCompareWeeklyRows(w,all[i+1]);
               const overseasVal = w.jp + w.tw + w.global;
               const overseasW = ((overseasVal / Math.max(w.total, 1)) * 100).toFixed(1);
               const wowTotalVal = w.wowTotalMtd != null ? w.wowTotalMtd : w.wowTotal;
@@ -5649,7 +5801,7 @@ function renderMarketsAndMultiSection(market) {
                     <td style="color:#f43f5e">+${formatNumber(w.jp)}</td>
                     <td style="color:#10b981">+${formatNumber(w.tw)}</td>
                     <td style="color:#a855f7">+${formatNumber(w.global)}</td>
-                    <td><strong>+${formatNumber(w.total)}</strong> ${formatDiffBadge(totalDiffVal, wowTotalVal, "회")}</td>
+                    <td><strong>+${formatNumber(w.total)}</strong> ${formatDiffBadge(comparable ? totalDiffVal : null, wowTotalVal, "회")}</td>
                     <td><span class="wow-tag is-up">해외 ${overseasW}%</span> ${renderWeeklyEventDetails(w)}</td>
                   </tr>
                 `;
@@ -6633,7 +6785,7 @@ function renderDialogContent(group, selected, dialogState = null) {
   const idDisplay = selected.character_id !== group.id
     ? `${group.id} <small style="font-size:11px;color:var(--muted)">(${MARKET_META[selected.market].short} ID ${selected.character_id})</small>`
     : `${group.id}`;
-  return `
+  return `<p class="linked-dialog-actions"><a class="dashboard-inline-link" data-link-context="catalog-character" href="${escapeAttr(linkedContextHref("catalog",group.id))}">이 캐릭터를 목록 화면에서 보기</a></p>
     ${renderDialogMarketSwitcher(group, selected, dialogState)}
     <div class="dialog-hero">
       <div class="dialog-image-frame">
@@ -6738,7 +6890,7 @@ function renderCharacterLeaderboard(byCharacter) {
       <div class="chart-heading">
         <div>
           <h3>인기 캐릭터 TOP 6</h3>
-          <p class="stat-help">${escapeHtml(scopeLabel)} 대화수 순위 · ${linkedToGlobalMarket ? "상단 국가 선택과 자동 연동" : "TOP6만 단독 국가 보기"}</p>
+          <p class="stat-help">${escapeHtml(scopeLabel)} 누적 대화수 순위 · 시장 선택은 모든 관련 메뉴와 함께 바뀝니다.</p>
         </div>
         <div class="rank-heading-actions">
           <span class="sample-badge">TOP 6</span>
@@ -6747,7 +6899,7 @@ function renderCharacterLeaderboard(byCharacter) {
       </div>
       <div class="leaderboard-scope-note${linkedToGlobalMarket ? " is-linked" : " is-overridden"}" aria-live="polite">
         <span aria-hidden="true">${linkedToGlobalMarket ? "🔗" : "🎯"}</span>
-        <p><strong>${escapeHtml(MARKET_META[selectedMarket].flag)} ${escapeHtml(MARKET_META[selectedMarket].label)} ${linkedToGlobalMarket ? "상단 선택 적용 중" : "TOP6 단독 선택"}</strong><small>${linkedToGlobalMarket ? "상단 국가 버튼을 바꾸면 TOP6와 전체 순위도 함께 전환됩니다." : "상단 국가와 별도로 TOP6만 보는 중입니다."}</small></p>
+        <p><strong>${escapeHtml(MARKET_META[selectedMarket].flag)} ${escapeHtml(MARKET_META[selectedMarket].label)}</strong><small>공유 시장을 바꾸면 활동·배너·캐릭터 목록·환산 시나리오가 함께 바뀝니다.</small></p>
         ${linkedToGlobalMarket ? "" : `<button type="button" class="rank-sync-button" data-rank-sync>상단 선택으로 돌아가기</button>`}
       </div>
       <nav class="leaderboard-market-tabs" aria-label="인기 캐릭터 국가 및 서비스 선택">
