@@ -18,12 +18,12 @@ export function catalogPage(payload, { page, seen, limit, expected }) {
       (pagination?.page != null && counter(pagination.page) !== page) ||
       (expected && (expected.total !== total || expected.pages !== pages)) ||
       page > Math.max(1, pages) || rows.length !== Math.min(limit, Math.max(0, total - (page - 1) * limit))) {
-    throw new Error("Invalid or changing catalog pagination");
+    throw Object.assign(new Error("Invalid or changing catalog pagination"), { code: "CATALOG_PAGE_INCONSISTENT" });
   }
   for (const row of rows) {
     const id = counter(row?.id);
     if (!id) throw new Error("Invalid catalog character ID");
-    if (seen.has(id)) throw new Error("Duplicate catalog character ID");
+    if (seen.has(id)) throw Object.assign(new Error("Duplicate catalog character ID"), { code: "CATALOG_DUPLICATE_ID" });
     seen.add(id);
   }
   return { rows, total, pages };

@@ -54,3 +54,39 @@ test("real collector paginates 51 fake records without writing or calling a live
   assert.equal(got.records.length,51);
   assert.equal(got.records[50].chats,null);
 });
+
+for (const persistent of [false, true]) {
+  test(persistent ? "catalog retry is bounded and cannot publish persistent duplicates" : "catalog re-reads the whole market after a transient page overlap", async () => {
+    const source = fs.readFileSync(new URL("../scripts/refresh-public-snapshot.mjs", import.meta.url), "utf8");
+    const start = source.indexOf("async function collectMarket(");
+    const stop = source.indexOf("const marketResults", start);
+    const requests = [], waits = [], warnings = [];
+    let attempts = 0, assetWrites = 0;
+    const ctx = vm.createContext({
+      catalogPage,counter,path,assetRoot:"unused",mkdirSync:()=>{assetWrites++;},previousCatalog:null,
+      setTimeout:(resolve,ms)=>{waits.push(ms);resolve();},console:{warn:s=>warnings.push(s)},
+      fetchJson:async url=>{
+        const page=Number(new URL(url).searchParams.get("page"));
+        requests.push(page);
+        if(page===1)attempts++;
+        const ids=page===1?Array.from({length:50},(_,i)=>i+1):[persistent||attempts===1?50:51];
+        return {success:true,data:{pagination:{total:51,totalPages:2,page},data:ids.map(id=>({id,name:"Synthetic record"}))}};
+      }
+    });
+    vm.runInContext(source.slice(start,stop),ctx);
+    const result=ctx.collectMarket({key:"kr",site:"KR",host:"https://example.invalid",sourceId:"fixture",locale:"ko"});
+    if(persistent){
+      await assert.rejects(result,/KR.*page 2.*Duplicate catalog character ID/i);
+      assert.deepEqual(requests,[1,2,1,2,1,2]);
+      assert.equal(assetWrites,0);
+    } else {
+      const snapshot=await result;
+      assert.deepEqual(requests,[1,2,1,2]);
+      assert.equal(snapshot.records.length,51);
+      assert.equal(new Set(snapshot.records.map(row=>row.character_id)).size,51);
+      assert.equal(assetWrites,1);
+    }
+    assert.equal(waits.length,persistent?2:1);
+    assert.equal(warnings.length,persistent?2:1);
+  });
+}

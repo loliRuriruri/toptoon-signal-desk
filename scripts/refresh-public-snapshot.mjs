@@ -302,29 +302,38 @@ async function cacheOfficialHomeBannerImages(items, market) {
 }
 
 async function collectMarket(market) {
-  let page = 1;
   const limit = 50;
-  const rows = [];
-  let total = 0;
-  let totalPages = 1;
-  const seen = new Set();
-  let expected;
-
-  while (page <= totalPages) {
-    const apiUrl = `${market.host}/api/characters?page=${page}&limit=${limit}`;
-    const payload = await fetchJson(apiUrl, `${market.host}/`);
-    const batch = catalogPage(payload, { page, limit, seen, expected });
-    rows.push(...batch.rows);
-    total = batch.total;
-    totalPages = batch.pages;
-    expected = { total, pages: totalPages };
-    if (!batch.rows.length || rows.length >= total) break;
-    page++;
+  const maxAttempts = 3;
+  let rows;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let page = 1;
+    const tentative = [];
+    const seen = new Set();
+    let expected;
+    try {
+      do {
+        const apiUrl = `${market.host}/api/characters?page=${page}&limit=${limit}`;
+        const payload = await fetchJson(apiUrl, `${market.host}/`);
+        const batch = catalogPage(payload, { page, limit, seen, expected });
+        tentative.push(...batch.rows);
+        expected = { total: batch.total, pages: batch.pages };
+        if (tentative.length === expected.total) break;
+        page++;
+      } while (page <= expected.pages);
+      if (tentative.length !== expected.total) {
+        throw Object.assign(new Error(`Catalog pagination count mismatch: ${tentative.length}/${expected.total}`), { code: "CATALOG_PAGE_INCONSISTENT" });
+      }
+      rows = tentative;
+      break;
+    } catch (error) {
+      const retryable = ["CATALOG_PAGE_INCONSISTENT", "CATALOG_DUPLICATE_ID"].includes(error.code);
+      const context = `${market.site} catalog page ${page} (attempt ${attempt}/${maxAttempts})`;
+      if (!retryable || attempt === maxAttempts) throw new Error(`${context}: ${error.message}`, { cause: error });
+      console.warn(`${context}: ${error.message}; discarding provisional pages and retrying from page 1`);
+      await new Promise((resolve) => setTimeout(resolve, 700 * attempt));
+    }
   }
-
-  if (rows.length !== total) {
-    throw new Error(`${market.site} pagination mismatch: ${rows.length}/${total}`);
-  }
+  const total = rows.length;
 
   const assetDir = path.join(assetRoot, market.key);
   mkdirSync(assetDir, { recursive: true });
