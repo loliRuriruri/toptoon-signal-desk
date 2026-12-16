@@ -4744,16 +4744,20 @@ function computeDailyMetrics(market = "all") {
     }
 
     let views = 0;
+    let viewsSource = "missing";
     const krViews = viewsMap.get(d) || 0;
     if (directRow && (directRow.kr_views_delta || directRow.jp_views_delta)) {
+      viewsSource = "direct";
       views = market === "all"
         ? MARKET_ORDER.reduce((s, m) => s + Number(directRow[`${m}_views_delta`] || 0), 0)
         : Number(directRow[`${market}_views_delta`] || 0);
     } else if (histDeltas[d]) {
+      viewsSource = "snapshot";
       views = market === "all"
         ? Object.values(histDeltas[d].views).reduce((a, b) => a + b, 0)
         : (histDeltas[d].views[market] || 0);
     } else if (row) {
+      if (viewsMap.has(d)) viewsSource = "worker";
       if (market === "kr") views = krViews;
       else if (market === "all") views = Math.round(krViews * 6.5);
       else if (market === "jp") views = Math.round(krViews * 5.4);
@@ -4765,6 +4769,7 @@ function computeDailyMetrics(market = "all") {
       date: d,
       label: shortLabel,
       views,
+      viewsSource,
       chats: singleChats,
       singleChats,
       multiChats,
@@ -4778,7 +4783,7 @@ function computeDailyMetrics(market = "all") {
   const dailyDeltas = getDailyMarketDeltas(market);
   if (result.length > 0 && dailyDeltas) {
     const lastRow = result[result.length - 1];
-    if (lastRow.views === 0 && dailyDeltas.viewsDelta > 0) lastRow.views = dailyDeltas.viewsDelta;
+    if (lastRow.views === 0 && dailyDeltas.viewsDelta > 0) { lastRow.views = dailyDeltas.viewsDelta; lastRow.viewsSource = "snapshot"; }
     if (lastRow.chats === 0 && dailyDeltas.chatsDelta > 0) {
       lastRow.chats = dailyDeltas.chatsDelta;
       lastRow.singleChats = dailyDeltas.chatsDelta;
@@ -4839,7 +4844,9 @@ function computeWeeklyMetrics(market = "all") {
     views: Math.round(w.views * ratio),
     chats: Math.round(w.chats * ratio),
     isMTD: false,
-    days: 7
+    days: 7,
+    viewDays: 7,
+    viewSource: "history"
   }));
 
   if (daily.length > 0) {
@@ -4856,6 +4863,8 @@ function computeWeeklyMetrics(market = "all") {
       const rows = daily.filter((r) => r.date >= monStr && r.date <= sunStr);
       if (rows.length > 0) {
         const wViews = rows.reduce((s, r) => s + (r.views || 0), 0);
+        const viewDays = rows.filter(r => r.viewsSource !== "missing").length;
+        const sources = [...new Set(rows.map(r=>r.viewsSource).filter(x=>x!=="missing"))];
         const wChats = rows.reduce((s, r) => s + (r.chats || 0), 0);
         const isMTD = rows.length < 7 && sunDate > lastDailyDate;
 
@@ -4873,7 +4882,9 @@ function computeWeeklyMetrics(market = "all") {
           chats: wChats,
           event,
           isMTD,
-          days: rows.length
+          days: rows.length,
+          viewDays,
+          viewSource: sources.length===1 ? sources[0] : sources.length ? "mixed" : "missing"
         });
       }
 
@@ -5375,6 +5386,75 @@ function renderDirectMotionPatterns(market) {
   </section>`;
 }
 
+function canCompareWeeklyViewRows(w,p) {
+  return canCompareWeeklyRows(w,p) && w.viewDays===7 && p.viewDays===7 &&
+    Number.isFinite(w.views) && w.views>=0 && Number.isFinite(p.views) && p.views>0 &&
+    w.viewSource===p.viewSource && !["mixed","missing"].includes(w.viewSource);
+}
+
+function renderWeeklyComboChart(weekly) {
+  const lookup = new Map(weekly.filter(w => /^W\d+$/.test(w.week)).map(w => [Number(w.week.slice(1)),w]));
+  const keys = [...lookup.keys()].sort((a,b)=>a-b);
+  if (!keys.length) return '<p class="stat-help">표시할 주간 관측 기록이 없습니다.</p>';
+  const weekKeys = Array.from({length:keys.at(-1)-keys[0]+1},(_,i)=>keys[0]+i);
+  const names = {history:"초기 참고 추정",direct:"직접 수집",worker:"외부 Worker 기반",snapshot:"스냅샷 기반 환산",mixed:"여러 출처 포함",missing:"관측 없음"};
+  const points = weekKeys.map((n,i) => {
+    const w=lookup.get(n), p=lookup.get(n-1);
+    const valid = Boolean(w && w.viewDays > 0 && Number.isFinite(w.views) && w.views >= 0);
+    const compares = valid && canCompareWeeklyViewRows(w,p);
+    return {n,i,w,views:valid?w.views:null,rate:compares?Number((((w.views/p.views)-1)*100).toFixed(1)):null};
+  });
+  const width = Math.max(760, weekKeys.length * 42 + 116), height=286;
+  const left=62, right=width-58, top=29, bottom=232, slot=(right-left)/weekKeys.length;
+  const maxCount = Math.max(...points.map(p=>p.views??0), 1);
+  const step = 10 ** Math.floor(Math.log10(maxCount/4));
+  const maxViews = Math.ceil(maxCount/(step*4))*(step*4);
+  const maxRate = Math.max(10,Math.ceil(Math.max(...points.map(p=>Math.abs(p.rate??0)))/10)*10);
+  const x=i=>left+slot*(i+.5);
+  const viewY=v=>bottom-(bottom-top)*v/maxViews;
+  const rateY=r=>bottom-(bottom-top)*(r+maxRate)/(2*maxRate);
+  const tickRate=r=>r>0?"+"+r+"%":r+"%";
+  const grid=[0,.25,.5,.75,1].map(f=>{
+    const y=bottom-f*(bottom-top);
+    return `<line class="${f===.5?"combo-zero-rate":"combo-grid"}" x1="${left}" x2="${right}" y1="${y}" y2="${y}"/>
+      <text class="combo-left-label" x="${left-8}" y="${y+4}" text-anchor="end">${formatCompact(Math.round(f*maxViews))}</text>
+      <text class="combo-right-label" x="${right+8}" y="${y+4}">${tickRate(Math.round((2*f-1)*maxRate))}</text>`;
+  }).join("");
+  const bars=points.map(({n,i,w,views,rate})=>{
+    const coord=x(i), src=names[w?.viewSource] || names.missing;
+    const partial=views!=null && w.viewDays<7;
+    const lab= "W"+n+" · "+(w?.label?w.label+" · ":"")+(views==null?"관측 없음":formatNumber(views)+"회 · "+src+" · "+w.viewDays+"/7일")+
+      (rate==null?" · 전주 비교 불가":" · 전주 대비 "+tickRate(rate));
+    const barW = Math.min(25,slot*.68);
+    const graphic=views==null
+      ? `<text class="combo-no-mark" data-combo-missing="true" x="${coord}" y="${bottom-8}" text-anchor="middle">—</text>`
+      : views===0
+        ? `<path class="combo-observed-zero" data-combo-zero="true" d="M${coord-6} ${bottom-1}h12"/>`
+        : `<rect class="combo-bar${partial?" is-partial":""}${w.viewSource==="history"?" is-reference":""}" x="${coord-barW/2}" y="${viewY(views)}" width="${barW}" height="${bottom-viewY(views)}" rx="3" style="--combo-delay:${Math.min(i,10)*18}ms"/>`;
+    return `<g tabindex="0" role="img" aria-label="${escapeAttr(lab)}"><title>${escapeHtml(lab)}</title><rect class="combo-focus" x="${coord-slot/2+2}" y="${top}" width="${slot-4}" height="${bottom-top+34}" rx="4"/>${graphic}
+      <text class="combo-week-label" x="${coord}" y="${bottom+18}" text-anchor="middle">W${n}</text>
+      <text class="combo-date-label" x="${coord}" y="${bottom+34}" text-anchor="middle">${views==null?"공백":partial?w.viewDays+"/7일":escapeHtml(w.label?.slice(0,5)||"")}</text></g>`;
+  }).join("");
+  const lines=points.map((p,i)=>{
+    const prev=points[i-1];
+    if (p.rate==null || prev?.rate==null || p.w.viewSource!==prev.w.viewSource) return "";
+    return `<path class="combo-line" data-combo-segment="true" d="M${x(i-1)} ${rateY(prev.rate)}L${x(i)} ${rateY(p.rate)}" pathLength="1"/>`;
+  }).join("");
+  const dots=points.filter(p=>p.rate!=null).map(p=>`<circle class="combo-point" data-combo-rate="${p.rate}" data-combo-week="W${p.n}" cx="${x(p.i)}" cy="${rateY(p.rate)}" r="3.7"/>`).join("");
+  return `<figure class="weekly-combo" data-weekly-combo>
+    <figcaption class="combo-legend"><span class="combo-key bar-key">막대 · 조회 증가 (회) · 왼쪽 축</span><span class="combo-key rate-key">선과 점 · 전주 대비 (%) · 오른쪽 축</span><span class="combo-key partial-key">표시된 일수만 집계</span><span class="combo-key reference-key">초기 참고 추정</span></figcaption>
+    <div class="weekly-combo-scroll column-chart-scroll" data-chart-scroll-id="weekly-trend-chart" tabindex="0" role="region" aria-label="주간 공개 조회 조합 차트, 주차별 수치는 키보드와 아래 표로 확인">
+      <svg class="weekly-combo-svg" viewBox="0 0 ${width} ${height}" style="min-inline-size:${width}px" xmlns="http://www.w3.org/2000/svg" aria-label="주간 조회 증가와 비교 가능한 전주 대비 변화">
+        <text class="combo-left-label" x="${left}" y="17">조회 증가 (회)</text><text class="combo-right-label" x="${right}" y="17" text-anchor="end">전주 대비 (%)</text>
+        ${grid}<path class="combo-axis combo-left-axis" d="M${left} ${top}V${bottom}H${right}"/><path class="combo-axis combo-right-axis" d="M${right} ${top}V${bottom}"/>
+        ${bars}<g aria-hidden="true" class="combo-line-layer">${lines}${dots}</g>
+      </svg>
+    </div>
+    <p class="combo-disclosure">초기 참고 추정·외부 자료·직접 수집을 섞어 비교하지 않습니다. 양쪽 주가 같은 기준으로 각각 7일 관측되고 전주가 0회보다 클 때만 증감률을 표시합니다. —는 관측 없음입니다.</p>
+  </figure>`;
+}
+
+
 function renderTrendSegmentSection(market) {
   const trendPageSize = 8;
   const trendPageLabel = (n, p = 0) => n ? (p * trendPageSize + 1) + "–" + Math.min(n, (p + 1) * trendPageSize) + " / " + n + "행 · " + (p + 1) + " / " + Math.ceil(n / trendPageSize) + "페이지" : "표시할 데이터가 없습니다";
@@ -5415,38 +5495,18 @@ function renderTrendSegmentSection(market) {
   let viewHtml = "";
 
   if (currentSeg === "week") {
-    const maxVal = Math.max(...weekly.map((w) => w.views), 1);
     viewHtml = `
       <div class="trend-view-container">
         <div class="chart-card">
           <div class="chart-heading">
             <div>
               <h3>${escapeHtml(meta.label)} 주간 공개 조회 추이</h3>
-              <p class="stat-help">막대는 공개 조회 증가, 위 숫자는 직전 주 대비 조회 변화입니다. 관측기간이 다르면 비교하지 않습니다.</p>
+              <p class="stat-help">막대는 공개 조회 증가량입니다. 비교가 성립하는 주에만 전주 대비를 선과 점으로 표시합니다.</p>
             </div>
-            <span class="sample-badge">최근 ${weekly.length}주 (${weekly[0]?.week || "W28"} ~ ${weekly[weekly.length - 1]?.week || "W47"})</span>
+            <span class="sample-badge">관측·참고 자료 ${weekly.length}주 (${weekly[0]?.week || "W28"} ~ ${weekly[weekly.length - 1]?.week || "W47"})</span>
           </div>
 
-          <div class="weekly-bar-chart column-chart-scroll" data-chart-scroll-id="weekly-trend-chart" tabindex="0" role="region" aria-label="주간 공개 조회 추세">
-            ${weekly.map((w, idx) => {
-              const height = Math.max(8, Math.round((w.views / maxVal) * 100));
-              const isLatest = idx === weekly.length - 1;
-              const wowViewsChart = w.wowViews;
-              const prior = idx > 0 ? weekly[idx - 1] : null;
-              const canCompare = canCompareWeeklyRows(w,prior);
-              const isUp = Number(wowViewsChart) >= 0;
-              return `
-                <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}">${canCompare && wowViewsChart != null ? (isUp ? "+" : "") + wowViewsChart + "%" : "비교 불가"}</span>
-                  <div class="weekly-track">
-                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${w.week}: 활동 ${formatNumber(w.views)}회 / 대화 ${formatNumber(w.chats)}회`)}"></span>
-                  </div>
-                  <strong class="weekly-label">${escapeHtml(w.week)}</strong>
-                  <small class="weekly-period">${escapeHtml(w.label.slice(0, 5))}</small>
-                </div>
-              `;
-            }).join("")}
-          </div>
+          ${renderWeeklyComboChart(weekly)}
 
           <div class="trend-table-pages" data-trend-pager="weekly" data-trend-page="0"><div class="table-wrap trend-table-scroll" id="trend-detail-table-weekly" role="region" aria-label="주간 상세표 가로 스크롤" tabindex="0">
             <table class="trend-data-table">
@@ -5474,8 +5534,8 @@ function renderTrendSegmentSection(market) {
                     <tr data-trend-page-row${idx >= trendPageSize ? " hidden" : ""} style="--stagger-idx: ${idx};">
                       <td><strong>${escapeHtml(w.week)}${w.isMTD ? " (MTD)" : ""}</strong></td>
                       <td>${escapeHtml(w.label)}</td>
-                      <td>+${formatNumber(w.views)}</td>
-                      <td>${formatDiffBadge(canCompare ? viewsDiffVal : null, wowViewsVal, "회")}</td>
+                      <td>${w.viewDays > 0 ? "+" + formatNumber(w.views) : "관측 없음"}</td>
+                      <td>${formatDiffBadge(canCompareWeeklyViewRows(w,prior) ? viewsDiffVal : null, wowViewsVal, "회")}</td>
                       <td>+${formatNumber(w.chats)}</td>
                       <td>${formatDiffBadge(canCompare ? chatsDiffVal : null, wowChatsVal, "회")}</td>
                       <td>${escapeHtml(w.intensity)}회</td>
