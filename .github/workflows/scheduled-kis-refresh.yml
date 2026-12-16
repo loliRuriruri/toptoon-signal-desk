@@ -19,16 +19,28 @@ permissions:
   contents: write
 
 concurrency:
-  group: scheduled-refresh-${{ github.ref }}
-  cancel-in-progress: true
+  group: toptoon-public-production
+  queue: max
+  cancel-in-progress: false
 
 jobs:
   refresh-kis:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
+      - name: Require production main
+        env:
+          TRIGGER_REF: ${{ github.ref }}
+        run: |
+          if [ "$TRIGGER_REF" != "refs/heads/main" ]; then
+            echo "::error::Only main may run the production publisher."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: refs/heads/main
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
@@ -54,31 +66,84 @@ jobs:
       - name: 4. Build Public Distribution
         run: node scripts/build-public.mjs
 
+      - name: Validate deployment invariants
+        run: |
+          node --test tests/*.test.mjs
+          node scripts/check-public-deployment.mjs --local-only
+
+      - name: Prepare verified snapshot commit
+        id: snapshot
+        run: |
+          echo "base_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git add -- data/ assets/
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "chore(auto): scheduled KIS stock quote snapshot"
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Verify production is not ahead of the build
+        env:
+          BASE_SHA: ${{ steps.snapshot.outputs.base_sha }}
+        run: |
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "${remote%%[[:space:]]*}" != "$BASE_SHA" ]; then
+            echo "::error::main advanced after checkout. Refusing to deploy this snapshot; retry the workflow from current main."
+            exit 1
+          fi
+          node scripts/check-public-deployment.mjs --preflight-production
+
       - name: 5. Deploy Public Distribution to Cloudflare Pages
+        id: deployed
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SNAPSHOT_SHA: ${{ steps.snapshot.outputs.sha }}
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
-            echo "::error::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID secret is missing in GitHub repository settings."
+            echo "::error::Cloudflare deployment credentials are not configured."
             exit 1
           fi
-
           npx --yes wrangler@4.127.0 pages deploy dist-public \
             --project-name=toptoon-signal-desk \
             --branch=main \
-            --commit-hash="$(git rev-parse HEAD)" \
+            --commit-hash="$SNAPSHOT_SHA" \
             --commit-message="$(git log -1 --pretty=%s)"
 
+      - name: Verify public Pages payload and HTML
+        id: public_verify
+        run: node scripts/check-public-deployment.mjs --production
+
       - name: 6. Commit & Push Changes to Repository
+        id: pushed
+        env:
+          BASE_SHA: ${{ steps.snapshot.outputs.base_sha }}
+          SNAPSHOT_SHA: ${{ steps.snapshot.outputs.sha }}
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/ assets/
-          if git diff --cached --quiet; then
-            echo "No data changes detected. Everything is up to date."
-          else
-            git commit -m "chore(auto): scheduled KIS stock quote snapshot"
-            git pull origin main --rebase -X theirs
-            git push origin HEAD:main
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "${remote%%[[:space:]]*}" != "$BASE_SHA" ]; then
+            echo "::error::Pages was verified, but main advanced after checkout. Repository was not changed; investigate drift."
+            exit 1
           fi
+          if [ "$SNAPSHOT_SHA" != "$BASE_SHA" ]; then
+            git push origin HEAD:refs/heads/main
+          fi
+
+      - name: Report deployment and repository outcomes
+        if: always()
+        env:
+          DEPLOY_STEP: ${{ steps.deployed.outcome }}
+          VERIFY_STEP: ${{ steps.public_verify.outcome }}
+          PUSH_STEP: ${{ steps.pushed.outcome }}
+        run: |
+          {
+            echo "### TOPTOON publication"
+            echo "- Pages upload: $DEPLOY_STEP"
+            echo "- Live production integrity: $VERIFY_STEP"
+            echo "- Repository update: $PUSH_STEP"
+            if [ "$VERIFY_STEP" = success ] && [ "$PUSH_STEP" != success ]; then
+              echo "- Pages is already serving the verified snapshot, but Git synchronization failed. Check production/repository drift before retrying."
+            elif [ "$DEPLOY_STEP" = success ] && [ "$VERIFY_STEP" != success ]; then
+              echo "- Upload succeeded, but live production was not verified. No repository update was attempted."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
