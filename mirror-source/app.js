@@ -341,7 +341,6 @@ function applyLayoutMode(mode, notify = false) {
 document.addEventListener("DOMContentLoaded", () => {
   bindElements();
   bindEvents();
-  bindTrackerFinder();
   bindStickyTrackerRails();
   load();
 });
@@ -1494,60 +1493,6 @@ function syncDashboardGroups() {
     else link.removeAttribute("aria-current");
   }
 }
-const TRACKER_FINDER_ENTRIES = Object.freeze([
-  ["section-overview", "관측 요약", "활동 분석", "kpi 최신 조회 대화 관측 범위"],
-  ["section-trends", "기간별 활동 추세", "활동 분석", "일간 주간 월간 그래프 표 chart 조회 대화"],
-  ["section-markets", "시장별 비교", "활동 분석", "한국 일본 글로벌 대만 국가 비교 market"],
-  ["section-launch", "핵심 이벤트", "활동 분석", "론칭 출시 성장 기록 timeline"],
-  ["showcase-ranking", "인기 캐릭터 순위", "캐릭터·IP", "누적 대화 인기 top6 ranking"],
-  ["showcase-banners", "공식 홈 배너 배치", "캐릭터·IP", "추천 홈 배너 순위 배치 banner artwork"],
-  ["section-cohort-ip", "캐릭터 출시·작품 분석", "캐릭터·IP", "작품 ip 코호트 신규 유입"],
-  ["section-signals", "Worker 과거 관측", "과거 관측", "과거 역사 외부 수집 기록"],
-  ["section-multi-history", "MULTI 과거 통계", "과거 관측", "다자간 멀티 기록"],
-  ["validation-title", "공식 공시·주가", "투자·공시", "주식 실적 거래소 dart 주가"],
-  ["section-revenue", "금액 환산 (가정)", "투자·공시", "단가 수익 가정 시나리오 금액 revenue"]
-]);
-function bindTrackerFinder() {
-  const form=document.getElementById("tracker-finder");
-  const field=document.getElementById("tracker-finder-query");
-  const list=document.getElementById("tracker-finder-results");
-  const feedback=document.getElementById("tracker-finder-feedback");
-  if (!form || !field || !list || !feedback) return;
-  const normalize=(q)=>q.normalize("NFKC").toLocaleLowerCase("ko-KR").trim();
-  const refresh=() => {
-    const words=normalize(field.value).split(/\s+/u).filter(Boolean);
-    list.replaceChildren();
-    list.hidden=true;
-    if (!words.length) {feedback.textContent="";return;}
-    const matches=TRACKER_FINDER_ENTRIES.filter(([id,title,group,terms])=>
-      DASHBOARD_SECTION_VIEW[id] && words.every(word=>normalize(title+" "+group+" "+terms).includes(word)));
-    for (const [id,title,group] of matches) {
-      const li=document.createElement("li");
-      const link=document.createElement("a");
-      const text=document.createElement("span"), badge=document.createElement("small");
-      text.textContent=title; badge.textContent=group;
-      link.href=dashboardDestination(id); link.dataset.dashboardSection=id;
-      link.append(text,badge); li.append(link); list.append(li);
-    }
-    feedback.textContent=matches.length ? "메뉴 "+matches.length+"개" : "찾는 메뉴가 없습니다. 예: 배너, 환산";
-    list.hidden=!matches.length;
-  };
-  field.addEventListener("input",refresh);
-  const shortcut=document.querySelector(".tracker-section-search");
-  shortcut?.addEventListener("click",()=>{
-    measureTrackerRails();
-    field.focus({preventScroll:true});
-    form.scrollIntoView({block:"start",behavior:"instant"});
-  });
-  form.addEventListener("submit",(event)=>{event.preventDefault();list.querySelector("a")?.click();});
-  form.addEventListener("keydown",(event)=>{
-    if(event.isComposing)return;
-    if(event.key==="Escape"){event.preventDefault();field.value="";refresh();field.focus();}
-    if(event.key==="ArrowDown" && event.target===field && !list.hidden){
-      event.preventDefault();list.querySelector("a")?.focus();
-    }
-  });
-}
 function measureTrackerRails() {
   const root = document.documentElement;
   root.classList.toggle("is-sticky-compact", window.scrollY > 155);
@@ -2149,7 +2094,8 @@ function renderValidationDashboard() {
   els.validationCapturedAt.textContent = `자료 스냅샷 · ${formatDateTime(latestRefreshAt)}`;
   els.validationCaveat.textContent =
     "시세 조회 시각과 공시 기준일은 서로 다를 수 있습니다.";
-  els.validationKpiGrid.innerHTML = renderObservedInvestmentQuote(buildCurrentMarketView(investor, {allowSimulation:false}));
+  const previousQuote = readObservedQuoteDigits(els.validationKpiGrid);
+  els.validationKpiGrid.innerHTML = renderObservedInvestmentQuote(buildCurrentMarketView(investor, {allowSimulation:false}), previousQuote);
 
   els.validationDashboard.innerHTML = [
     renderLatestDisclosures(),
@@ -2279,14 +2225,35 @@ function renderStrategicCrosscheck() {
   `;
 }
 
-function renderObservedInvestmentQuote(view) {
-  const knownPrice=Number.isFinite(view.basePrice) && view.basePrice > 0;
-  const knownShares=Number.isFinite(view.shares) && view.shares > 0;
+function readObservedQuoteDigits(root) {
+  return Object.fromEntries(Array.from(root?.querySelectorAll("[data-quote-flap-value]") || [],
+    node => [node.dataset.quoteFlapValue, node.textContent]));
+}
+
+function renderQuoteDigits(key, text, previous) {
+  const before = previous?.[key];
+  const motion = /^\d[\d,.]*$/.test(before || "") && before !== text &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const aligned = (before || "").padStart(text.length).slice(-text.length);
+  const tiles = Array.from(text, (digit, i) => {
+    const prior = aligned[i] || digit;
+    const flips = motion && /\d/.test(digit) && /\d/.test(prior) && prior !== digit;
+    return `<span class="quote-flap-digit${flips ? " quote-flap-digit--moving" : ""}" data-digit="${digit}"${flips ? ` data-prior="${prior}" style="--flap-delay:${Math.min(i, 8) * 30}ms"` : ""}></span>`;
+  }).join("");
+  return `<span class="quote-flap-value" data-quote-flap-value="${key}"><span class="quote-flap-reader">${text}</span><span class="quote-flap-board" aria-hidden="true">${tiles}</span></span>`;
+}
+
+function renderObservedInvestmentQuote(view, previous) {
+  const knownPrice = Number.isFinite(view.basePrice) && view.basePrice > 0;
+  const knownShares = Number.isFinite(view.shares) && view.shares > 0;
+  const cap = knownPrice && knownShares ? formatWonBig(view.basePrice * view.shares) : "";
+  const capMatch = /^(\d[\d,.]*)([^\d]*)$/.exec(cap);
   return `<section class="investment-fact-quote investment-quote-strip" id="investment-fact-quote" aria-label="엔키AX 최근 확인 주가와 출처">
-    <p><b>엔키AX · 134580</b> <span><strong>최근 확인 주가 ${knownPrice ? `${formatNumber(view.basePrice)}원` : "미확인"}</strong></span>
-      <span>시가총액 환산 <strong>${knownPrice && knownShares ? formatWonBig(view.basePrice*view.shares) : "미확인"}</strong></span>
-      <small>${knownPrice ? `${escapeHtml(view.sourceLabel)} · ${formatDateTime(view.refreshedAt)}` : "확인 가능한 시세가 없습니다."}${knownPrice && knownShares ? ` · 확인 주가 × ${formatNumber(view.shares)}주` : ""}</small>
+    <p class="quote-fact-row"><b>엔키AX <small>134580</small></b>
+      <span>최근 확인 주가 <strong>${knownPrice ? `${renderQuoteDigits("price", formatNumber(view.basePrice), previous)}원` : "미확인"}</strong></span>
+      <span>시가총액 환산 <strong>${capMatch ? renderQuoteDigits("cap", capMatch[1], previous) + escapeHtml(capMatch[2]) : cap ? escapeHtml(cap) : "미확인"}</strong></span>
     </p>
+    <p class="quote-fact-source">${knownPrice ? `${escapeHtml(view.sourceLabel)} · ${formatDateTime(view.refreshedAt)}` : "확인 가능한 시세가 없습니다."}${knownPrice && knownShares ? ` · 확인 주가 × ${formatNumber(view.shares)}주` : ""}</p>
   </section>`;
 }
 
