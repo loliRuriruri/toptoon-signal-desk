@@ -186,7 +186,7 @@ function revenueDeltaKeys(market) {
 }
 
 function revenueSeriesForMarket(market) {
-  const daily = statsData?.site_traction?.daily || [];
+  const daily = distinctMetricDays(statsData?.site_traction?.daily);
   const keys = revenueDeltaKeys(market);
   return daily.map((row, index) => {
     const throughDate = daily.slice(0, index + 1);
@@ -221,7 +221,7 @@ function recentRevenueForMarket(market) {
 }
 
 function revenueObservationLabel(market) {
-  const daily = statsData?.site_traction?.daily || [];
+  const daily = distinctMetricDays(statsData?.site_traction?.daily);
   const counts = (market === "all" ? MARKET_ORDER : [market]).map((key) => ({
     key,
     count: daily.filter((row) => row[`${key}_delta`] != null).length
@@ -996,8 +996,8 @@ function normalizeRecord(record) {
     ...record,
     market,
     canonicalId,
-    viewsNumber: Number(record.views || 0),
-    chatsNumber: Number(record.chats || 0),
+    viewsNumber: evidenceNumber(record.views),
+    chatsNumber: evidenceNumber(record.chats),
     genre: String(record.genre || "other"),
     publishedAt: record.published_at || record.start_at || record.created_at || null,
     workSafe: record.work_title || MISSING_WORK,
@@ -1176,8 +1176,7 @@ function buildPresetAiAnalysisReport() {
   const filing = investor.filing_snapshot || {};
   const totals = statsMarketTotals("all");
   const marketView = buildCurrentMarketView(investor);
-  const halt = calculateDynamicKrxAlerts(marketView.price, officialSignalsData?.providers?.kis?.price_history || []).halt;
-  const haltResult = halt.condition_met === true ? "충족" : halt.condition_met === false ? "미충족" : "판단일 종가 확인 대기";
+  const marketStatus = calculateDynamicKrxAlerts().currentStatus;
   return `[엔키AX(구 탑코미디어 · 134580) 최신 데이터 검증 요약]
 
 1. 공식 반기 누계 (Tier A · ${filing.as_of || "기준일 미상"}):
@@ -1191,7 +1190,7 @@ function buildPresetAiAnalysisReport() {
 3. 모델 출력과 주가 (Tier C):
 - 채팅 델타 기반 매출 환산은 미검증 단가·마진을 적용한 참고 시나리오이며 공시 매출이 아닙니다.
 - 최근 확인 주가는 ${formatNumber(marketView.price)}원, 시가총액 환산은 ${formatWonBig(marketView.marketCap)}입니다.
-- KRX 시장조치: ${halt.statusLabel || "정상 매매 거래 상태 (투자경고 요건 해제 및 상호변경 완료)"}.
+- KRX 시장조치: ${marketStatus.statusLabel}.
 
 결론: 2026년 9월 10일 사명변경(엔키AX) 및 AI 사업목적 추가가 완료되었으며, 공시 실적과 공개 활동은 분리해서 관측하되 AI챗 별도 매출과 실질 결제 지표가 공시되기 전에는 투자 가설을 확정하지 않습니다.`;
 }
@@ -1300,9 +1299,10 @@ function renderStatsDashboard() {
   if (els.sectionMarkets) els.sectionMarkets.innerHTML = renderMarketsAndMultiSection(currentMarket);
   if (els.sectionSignals) els.sectionSignals.innerHTML = renderAnalyticalSignalsSection(currentMarket);
 
-  els.statsCapturedAt.textContent = `${formatDateTime(statsData.captured_at)} 수집 스냅샷`;
+  const feedQuality = platformEvidenceStatus(statsData, dataset);
+  els.statsCapturedAt.textContent = `직접 카탈로그 ${formatDateTime(feedQuality.directAt)} · Worker 관측 ${feedQuality.workerDay || "미확인"} (${feedQuality.workerStatus})`;
   els.statsCaveat.textContent =
-    `공개 대화 활동량에 선택 단가 ${formatNumber(revPerSession)}원을 적용한 시나리오입니다. 실제 결제율·매출은 공개되지 않았습니다.`;
+    `공개 대화 활동량 × 선택 단가 ${formatNumber(revPerSession)}원은 추정입니다. 구독자·순사용자·유료채팅·실제 매출은 확인되지 않았습니다. Worker 날짜와 직접 수집 날짜를 구분합니다.`;
 
   els.mainKpiGrid.innerHTML = `
     <div class="kpi-dual-container">
@@ -1310,7 +1310,7 @@ function renderStatsDashboard() {
         <div class="kpi-group-header">
           <div class="kpi-group-title">
             <span class="kpi-group-tag tag-cumulative">🏛️ 현재 누적 공개 활동 환산</span>
-            <strong>🌐 4개국 통합 · 누적 공개 카운터 × 선택 단가 ${formatNumber(revPerSession)}원</strong>
+            <strong>🌐 4개 시장 통합 · 누적 공개 카운터 × 선택 단가 ${formatNumber(revPerSession)}원</strong>
           </div>
         </div>
         <div class="kpi-card-subgrid">
@@ -1370,8 +1370,8 @@ function statsMarketTotals(market) {
   return {
     characters: market === "all" ? groups.length : source.length,
     localeRecords: source.length,
-    views: source.reduce((sum, row) => sum + Number(row.viewsNumber || 0), 0),
-    chats: source.reduce((sum, row) => sum + Number(row.chatsNumber || 0), 0)
+    views: source.every(row => row.viewsNumber != null) && source.length ? source.reduce((sum, row) => sum + row.viewsNumber, 0) : null,
+    chats: source.every(row => row.chatsNumber != null) && source.length ? source.reduce((sum, row) => sum + row.chatsNumber, 0) : null
   };
 }
 
@@ -1518,8 +1518,8 @@ function renderStatsMarketSummary() {
   const marketPrefix = meta.label === "통합" ? "통합" : meta.label;
 
   const hourlyRows = getHourlyTrafficHistory(market, 12);
-  let avgHourlyViews = activity.viewsPerHour || activity.viewsDelta;
-  let avgHourlyChats = activity.chatsPerHour || activity.chatsDelta;
+  let avgHourlyViews = null;
+  let avgHourlyChats = null;
   if (hourlyRows.length > 0) {
     avgHourlyViews = Math.round(hourlyRows.reduce((s, r) => s + r.viewsPerHour, 0) / hourlyRows.length);
     avgHourlyChats = Math.round(hourlyRows.reduce((s, r) => s + r.chatsPerHour, 0) / hourlyRows.length);
@@ -1536,8 +1536,8 @@ function renderStatsMarketSummary() {
     ["누적 대화수", formatNumber(totals.chats), "공개 카운터 합계", "neutral"]
   ]);
   const growthCards = renderStatCards([
-    ["일간(24h) 조회 증가", signedNumber(dailyViewsDelta), `24h 기준 · 🔍 호버 시 일간 추이`, dailyViewsDelta >= 0 ? "positive" : "warning", dailyViewsPopover],
-    ["일간(24h) 대화 증가", signedNumber(dailyChatsDelta), `24h 기준 · 🔍 호버 시 일간 추이`, dailyChatsDelta >= 0 ? "positive" : "warning", dailyChatsPopover],
+    ["최근 수집 구간 조회 증가", signedNumber(dailyViewsDelta), dailyDateLabel, dailyViewsDelta >= 0 ? "positive" : "warning", dailyViewsPopover],
+    ["최근 수집 구간 대화 증가", signedNumber(dailyChatsDelta), dailyDateLabel, dailyChatsDelta >= 0 ? "positive" : "warning", dailyChatsPopover],
     [`${marketPrefix} 시간당 조회 증가`, signedNumber(avgHourlyViews), `시간당 평균 · 🔍 호버 시 24h 추이`, avgHourlyViews >= 0 ? "positive" : "warning", viewsPopover],
     [`${marketPrefix} 시간당 대화 증가`, signedNumber(avgHourlyChats), `시간당 평균 · 🔍 호버 시 24h 추이`, avgHourlyChats >= 0 ? "positive" : "warning", chatsPopover]
   ]);
@@ -1610,7 +1610,7 @@ function renderValidationDashboard() {
   }[validationData.overall_status] || validationData.overall_status;
 
   const latestRefreshAt = officialSignalsData?.generated_at || validationData.generated_at;
-  els.validationCapturedAt.textContent = `${formatDateTime(latestRefreshAt)} 최종 자동 갱신`;
+  els.validationCapturedAt.textContent = `${formatDateTime(latestRefreshAt)} 공식 신호 파일 시각 · 자료별 관측일은 아래 확인`;
   els.validationCaveat.textContent =
     "주가·캐릭터 수치는 자동 갱신하고, 재무실적·지분은 새 공시가 나올 때만 바뀝니다. 관측 채팅은 결제나 매출과 동일하지 않습니다.";
   els.validationKpiGrid.innerHTML = renderDecisionKpis(summary, statusLabel, thesis, marketView);
@@ -1757,7 +1757,7 @@ function renderDecisionKpis(summary, statusLabel, thesis, marketView) {
       <small>좋은 사업 흐름과 지금 주가가 싼지는 다른 질문입니다.</small>
     </article>
     <article class="decision-kpi tone-neutral" style="--stagger-idx: 3;">
-      <span class="decision-kpi-step">04 · 현재 기업가치</span><strong data-count-val="${marketView.marketCap || 0}">${formatWonBig(marketView.marketCap)}</strong>
+      <span class="decision-kpi-step">04 · 관측/가정 시가총액</span><strong data-count-val="${marketView.marketCap || 0}">${formatWonBig(marketView.marketCap)}</strong>
       <p>${formatNumber(marketView.price)}원 × ${formatNumber(marketView.shares)}주</p>
       <small>${escapeHtml(marketView.sourceLabel)} · ${marketView.shareCountChanged ? "과거 스냅샷 대신 현재 상장주식수 반영" : "동종기업과 아래에서 비교"}</small>
     </article>
@@ -1802,117 +1802,103 @@ function renderLatestDisclosures() {
   `;
 }
 
-function buildCurrentMarketView(investor) {
-  const market = investor.market_snapshot || {};
-  const kis = officialSignalsData?.providers?.kis || {};
-  const quote = kis.quote || {};
-  const hasCurrentQuote = ["ok", "cached"].includes(kis.status) && Number(quote.price || 0) > 0;
-  const basePrice = hasCurrentQuote ? Number(quote.price) : Number(market.close || 0);
-  const price = state.simulatedPrice != null ? Number(state.simulatedPrice) : basePrice;
-  const previousClose = hasCurrentQuote ? Number(quote.previous_close || 0) || (basePrice - Number(quote.change || 0)) : Number(market.reference_close || 0);
-  const reportedShares = Number(market.shares_outstanding || 0);
-  const liveShares = Number(quote.shares_outstanding || 0);
-  const shares = hasCurrentQuote && liveShares ? liveShares : reportedShares;
-  const referenceClose = Number(market.reference_close || 0);
-  const change = previousClose ? price - previousClose : (hasCurrentQuote ? Number(quote.change || 0) : null);
-  const changePct = previousClose ? ((price - previousClose) / previousClose) * 100 : (hasCurrentQuote ? Number(quote.change_pct || 0) : null);
+function evidenceNumber(value) {
+  if (value == null || (typeof value !== "number" && typeof value !== "string") || String(value).trim() === "") return null;
+  const converted = Number(value);
+  return Number.isFinite(converted) ? converted : null;
+}
 
+function kstEvidenceDay(value) {
+  if (!value) return null;
+  const raw = String(value);
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return new Date(ms).toISOString().slice(0, 10) === raw ? raw : null;
+  return new Date(ms + 9 * 3600000).toISOString().slice(0, 10);
+}
+
+function distinctMetricDays(rows) {
+  const dates = new Map();
+  for (const row of rows || []) {
+    const key = kstEvidenceDay(row?.date);
+    if (!key) continue;
+    dates.set(key, dates.has(key) ? null : { ...row, date: key });
+  }
+  return [...dates.values()].filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function platformEvidenceStatus(stats, catalog) {
+  const f = stats?.freshness || {};
+  const workerDay = kstEvidenceDay(f.observed_date);
+  const directAt = catalog?.generated_at || null;
+  const referenceDay = kstEvidenceDay(directAt || new Date().toISOString());
+  const gap = workerDay && referenceDay ? (Date.parse(referenceDay) - Date.parse(workerDay)) / 86400000 : null;
+  const stale = f.stale === true || Number(f.stale_days ?? -1) >= 2 || (gap != null && gap >= 2);
+  const workerStatus = !workerDay ? "UNKNOWN" : stale ? "STALE" : f.combined_status === "PARTIAL" ? "PARTIAL" : "OBSERVED";
+  return { workerDay, directAt, workerStatus, endpoints: f.endpoints || {} };
+}
+
+function deriveMarketQuote(provider = {}, quote = {}, historical = {}, simulatedPrice = null, today = kstEvidenceDay(new Date().toISOString())) {
+  const usable = ["ok", "cached"].includes(provider.status) && evidenceNumber(quote.price) > 0;
+  const rawPrice = usable ? evidenceNumber(quote.price) : evidenceNumber(historical.close);
+  const basePrice = rawPrice > 0 ? rawPrice : null;
+  const marketAsOf = usable ? kstEvidenceDay(quote.market_as_of || provider.market_as_of) : kstEvidenceDay(historical.as_of);
+  const hypothetical = evidenceNumber(simulatedPrice);
+  const isSimulated = hypothetical > 0 && hypothetical !== basePrice;
+  const price = isSimulated ? hypothetical : basePrice;
+  const isCurrent = usable && provider.status === "ok" && Boolean(marketAsOf) && marketAsOf === today && !isSimulated;
+  const previous = evidenceNumber(quote.previous_close);
+  const previousClose = isCurrent && previous > 0 ? previous : null;
+  const change = previousClose ? price - previousClose : null;
+  const sharesReported = evidenceNumber(historical.shares_outstanding);
+  const sharesLive = usable ? evidenceNumber(quote.shares_outstanding) : null;
+  const shares = sharesLive > 0 ? sharesLive : sharesReported > 0 ? sharesReported : null;
+  const reference = evidenceNumber(historical.reference_close);
   return {
-    price,
-    basePrice,
-    isSimulated: state.simulatedPrice != null && state.simulatedPrice !== basePrice,
-    previousClose,
-    open: hasCurrentQuote ? Number(quote.open || 0) || null : null,
-    high: hasCurrentQuote ? Number(quote.high || 0) || null : null,
-    low: hasCurrentQuote ? Number(quote.low || 0) || null : null,
-    change,
-    changePct,
-    volume: hasCurrentQuote ? Number(quote.volume || 0) : Number(market.volume || 0),
-    shares,
-    marketCap: price * shares,
-    fromReferencePct: referenceClose ? ((price / referenceClose) - 1) * 100 : 0,
-    refreshedAt: hasCurrentQuote ? (kis.observed_at || officialSignalsData?.generated_at) : market.as_of,
-    sourceLabel: state.simulatedPrice != null && state.simulatedPrice !== basePrice
-      ? "실시간 시뮬레이션 계산"
-      : (hasCurrentQuote ? `KIS ${kis.status === "cached" ? "이전 정상값" : "최근 조회"}` : "2차 종가"),
-    isCurrent: hasCurrentQuote,
-    shareCountChanged: Boolean(hasCurrentQuote && liveShares && reportedShares && liveShares !== reportedShares)
+    price, basePrice, isSimulated, previousClose, change, changePct: change == null ? null : 100 * change / previousClose,
+    shares, marketCap: price && shares ? price * shares : null, isCurrent, marketAsOf,
+    open: usable ? evidenceNumber(quote.open) : null, high: usable ? evidenceNumber(quote.high) : null,
+    low: usable ? evidenceNumber(quote.low) : null, volume: usable ? evidenceNumber(quote.volume) : null,
+    fromReferencePct: reference > 0 && price > 0 ? 100 * (price / reference - 1) : null,
+    refreshedAt: usable ? provider.observed_at || null : historical.as_of || null,
+    sourceLabel: isSimulated ? "시뮬레이션 · 가정 가격" : !usable ? (basePrice ? "과거 참고 가격" : "시세 미확인") : provider.status === "cached" ? "KIS 캐시 · 참고용" : marketAsOf ? "KIS 관측 시세" : "KIS 조회 · 거래일 미확인",
+    shareCountChanged: Boolean(sharesLive && sharesReported && sharesLive !== sharesReported)
   };
 }
 
-function calculateDynamicKrxAlerts(price, history = []) {
-  const currentPrice = Number(price || 0);
-  const rows = [...history].filter((r) => r.close > 0).sort((a, b) => a.date.localeCompare(b.date));
-  
-  const closeOn = (dateStr) => {
-    const compact = String(dateStr).replaceAll("-", "");
-    return rows.find((r) => r.date === compact)?.close || null;
-  };
+function buildCurrentMarketView(investor) {
+  const kis = officialSignalsData?.providers?.kis || {};
+  return deriveMarketQuote(kis, kis.quote || {}, investor.market_snapshot || {}, state.simulatedPrice);
+}
 
-  // 1. 거래정지 이력 및 다음 정지 판단
-  // - 8/25 종가(3,440원)가 8/20(2,160원) 대비 40% 이상 급등하여 8/26 1일간 정지 집행 완료
-  // - 8/27 매매거래정지 해제되어 정상 거래 재개 (종가 3,320원)
-  // - 9/10 임시주주총회 의결을 통해 상호 '엔키AX'로 변경 완료
-  const haltRefClose = closeOn("20260820") || 2160;
-  const haltJudgmentClose = closeOn("20260825") || closeOn("20260824") || 3440;
-  const peakClose = Math.max(haltJudgmentClose, 3440); // 8월 25일 최고 종가
-  const nextHaltThreshold = Math.round(peakClose * 1.4); // 4,816원
-  const nextHaltGap = currentPrice - nextHaltThreshold;
-  const isNextHaltMet = currentPrice >= nextHaltThreshold;
+function calculateDynamicKrxAlerts() {
+  // KIS price, historical notices, and simulated prices are not a current KRX trading-status feed.
+  return { currentStatus: { state: "unknown", isWarning: null, isHalted: null, statusLabel: "KRX 현재 거래 상태 미확인" } };
+}
 
-  // 2. 투자경고 해제 및 현재 정상 거래 상태
-  const release5RefClose = closeOn("20260827") || 3320;
-  const release5Threshold = Math.round(release5RefClose * 1.45);
-  const cond1Met = currentPrice < release5Threshold;
-
-  const release15RefClose = closeOn("20260812") || 1373;
-  const release15Threshold = Math.round(release15RefClose * 1.75);
-  const cond2Met = currentPrice < release15Threshold;
-
-  const recent15Rows = rows.slice(-15);
-  const recent15Max = recent15Rows.length ? Math.max(...recent15Rows.map((r) => r.close)) : 3440;
-  const is15DayHigh = currentPrice >= recent15Max;
-  const cond3Met = !is15DayHigh;
-
-  return {
-    currentPrice,
-    currentStatus: {
-      isWarning: false,
-      isHalted: false,
-      resumedAt: "2026-08-27",
-      nameChangedAt: "2026-09-10",
-      statusLabel: "🟢 정상 매매 거래 상태 (투자경고 요건 해제 및 사명변경 완료)"
-    },
-    halt: {
-      past_halt_date: "2026-08-26",
-      past_judgment_close: 3440,
-      resumed_date: "2026-08-27",
-      resumed_close: 3320,
-      next_trigger_price: nextHaltThreshold,
-      next_trigger_gap: nextHaltGap,
-      is_next_halt_met: isNextHaltMet,
-      statusLabel: "🟢 정상 매매 거래 상태 (투자경고 요건 해제 및 사명변경 완료)",
-      source_url: "https://kind.krx.co.kr/external/2026/08/25/000686/20260825002011/70835.htm"
-    },
-    release: {
-      earliest_judgment_date: "2026-09-03",
-      d_day_label: "해제 완료 (정상 거래)",
-      five_day_reference_date: "2026-08-27",
-      five_day_reference_close: release5RefClose,
-      five_day_limit_pct: 45,
-      five_day_limit_raw: release5Threshold,
-      cond1_met: cond1Met,
-      fifteen_day_reference_date: "2026-08-12",
-      fifteen_day_reference_close: release15RefClose,
-      fifteen_day_limit_pct: 75,
-      fifteen_day_limit_raw: release15Threshold,
-      cond2_met: cond2Met,
-      recent_15_max: recent15Max,
-      cond3_met: cond3Met,
-      all_cleared: true,
-      source_url: "https://kind.krx.co.kr/external/2026/08/20/000602/20260820001386/70804.htm"
+function directTrafficWindow(points, markets) {
+  const times = (points || []).filter(s => Number.isFinite(Date.parse(s?.captured_at))).slice()
+    .sort((a, b) => Date.parse(a.captured_at) - Date.parse(b.captured_at));
+  const unavailable = status => ({ viewsDelta: null, chatsDelta: null, status, dateLabel: "확인 가능한 최근 관측 구간 없음" });
+  if (times.length < 2 || !markets.length) return unavailable("unknown");
+  const [first, last] = times.slice(-2);
+  const hours = (Date.parse(last.captured_at) - Date.parse(first.captured_at)) / 3600000;
+  if (hours <= 0 || hours > 36) return unavailable(hours > 36 ? "long_gap" : "duplicate");
+  const delta = key => {
+    let total = 0;
+    for (const market of markets) {
+      const start = evidenceNumber(first.markets?.[market]?.[key]);
+      const end = evidenceNumber(last.markets?.[market]?.[key]);
+      const membershipStart = evidenceNumber(first.markets?.[market]?.characters);
+      const membershipEnd = evidenceNumber(last.markets?.[market]?.characters);
+      if (start == null || end == null || start < 0 || end < start || membershipStart !== membershipEnd) return null;
+      total += end - start;
     }
+    return total;
   };
+  const crosses = kstEvidenceDay(first.captured_at) !== kstEvidenceDay(last.captured_at);
+  return { viewsDelta: delta("views"), chatsDelta: delta("chats"), status: crosses ? "cross_midnight" : "observed",
+    hours, from: first.captured_at, to: last.captured_at, dateLabel: crosses ? "KST 자정을 넘긴 관측 구간 · 일별 미배분" : "직전 수집본과의 관측 구간 · 24시간 환산 없음" };
 }
 
 function renderFreshnessStrip(validation, investor, marketView) {
@@ -1920,7 +1906,7 @@ function renderFreshnessStrip(validation, investor, marketView) {
   const ownership = investor.ownership_snapshot || {};
   return `
     <section class="freshness-strip" aria-label="데이터 최신성">
-      <div><span class="freshness-dot is-live"></span><p><strong>주가</strong><small>${escapeHtml(marketView.sourceLabel)} · ${formatDateTime(marketView.refreshedAt)}</small></p></div>
+      <div><span class="freshness-dot ${marketView.isCurrent ? "is-live" : "is-caution"}"></span><p><strong>주가</strong><small>${escapeHtml(marketView.sourceLabel)} · 거래일 ${escapeHtml(marketView.marketAsOf || "미확인")} · 조회 ${formatDateTime(marketView.refreshedAt)}</small></p></div>
       <div><span class="freshness-dot"></span><p><strong>재무실적</strong><small>${escapeHtml(filing.as_of || "-")} 기준 · ${formatDateTime(filing.filed_at)} 제출</small></p></div>
       <div><span class="freshness-dot is-caution"></span><p><strong>지분</strong><small>${escapeHtml(ownership.as_of || "-")} 공시 기준</small></p></div>
     </section>
@@ -2048,7 +2034,7 @@ function renderMarketRisk(investor, marketView) {
   const ownership = investor.ownership_snapshot || {};
   const kis = officialSignalsData?.providers?.kis || {};
   const kidariPeer = (kis.peers || []).find((p) => p.ticker === "020120") || {};
-  const dynamicAlerts = calculateDynamicKrxAlerts(marketView.price, kis.price_history || []);
+  const dynamicAlerts = calculateDynamicKrxAlerts();
   const isKidari = activeStock === "020120";
 
   return `
@@ -2083,112 +2069,30 @@ function renderMarketRisk(investor, marketView) {
 
 function renderKidariMarketRisk() {
   const kis = officialSignalsData?.providers?.kis || {};
-  const kidariPeer = (kis.peers || []).find((p) => p.ticker === "020120") || {};
-  const basePrice = Number(kidariPeer.price || 3250);
-  const isSimulated = state.kidariSimulatedPrice != null && state.kidariSimulatedPrice !== basePrice;
-  const price = isSimulated ? Number(state.kidariSimulatedPrice) : basePrice;
-  const previousClose = Number(kidariPeer.previous_close || 3235);
-  const change = price - previousClose;
-  const changePct = previousClose ? (change / previousClose) * 100 : (Number(kidariPeer.change_pct) || 0.46);
-  const shares = Number(kidariPeer.shares_outstanding || 37071266);
-  const marketCap = price * shares;
-  const referenceClose = 3235;
-  const fromReferencePct = referenceClose ? ((price / referenceClose) - 1) * 100 : 0;
-  const refreshedAt = kis.observed_at || officialSignalsData?.generated_at;
-
-  const target1500 = Math.round(150000000000 / shares);
-  const target2000 = Math.round(200000000000 / shares);
-  const targetPsychological = 5000;
-
+  const peer = (kis.peers || []).find(p => p.ticker === "020120") || {};
+  const view = deriveMarketQuote({status: peer.status, observed_at: peer.observed_at || kis.observed_at}, peer, {}, state.kidariSimulatedPrice);
   return `
-    <div class="krx-sim-toolbar" aria-label="키다리스튜디오 주가 시나리오 및 재계산">
-      <div class="sim-label-stack">
-        <strong>⚡ 키다리스튜디오 주가 시나리오 동적 재계산</strong>
-        <small>시가총액(현재 약 ${formatWonBig(marketCap)})과 목표 시나리오(시총 1,500억 달성선 ${formatNumber(target1500)}원, 5,000원선)를 실시간 시뮬레이션합니다.</small>
-      </div>
-      <div class="sim-chip-list">
-        <button type="button" class="sim-chip${!isSimulated ? " active" : ""}" data-set-kidari-price="${basePrice}">
-          <span>실측 현재가</span> <b>${formatNumber(basePrice)}원</b>
-        </button>
-        <button type="button" class="sim-chip${price === target1500 ? " active" : ""}" data-set-kidari-price="${target1500}">
-          <span>시총 1,500억선</span> <b>${formatNumber(target1500)}원</b>
-        </button>
-        <button type="button" class="sim-chip${price === target2000 ? " active" : ""}" data-set-kidari-price="${target2000}">
-          <span>시총 2,000억선</span> <b>${formatNumber(target2000)}원</b>
-        </button>
-        <button type="button" class="sim-chip${price === targetPsychological ? " active" : ""}" data-set-kidari-price="${targetPsychological}">
-          <span>심리적 저항선</span> <b>${formatNumber(targetPsychological)}원</b>
-        </button>
-        <div class="sim-input-wrap">
-          <input type="number" id="sim-kidari-custom-price-input" class="sim-price-input" placeholder="임의 주가" value="${price}" min="100" max="100000" step="50" />
-          <button type="button" class="sim-apply-btn" id="sim-kidari-apply-btn">재계산</button>
-        </div>
-        ${isSimulated ? `<button type="button" class="sim-reset-btn" id="sim-kidari-reset-btn" title="실제 관측 시세로 복원">원래 시세로 복원</button>` : ""}
+    <div class="krx-sim-toolbar" aria-label="키다리스튜디오 시세 및 가정">
+      <div class="sim-label-stack"><strong>키다리스튜디오 (020120)</strong><small>${escapeHtml(view.sourceLabel)} · 거래일 ${escapeHtml(view.marketAsOf || "미확인")}</small></div>
+      <div class="sim-input-wrap">
+        <input type="number" id="sim-kidari-custom-price-input" class="sim-price-input" placeholder="가정 가격" value="${view.price ?? ""}" min="100" max="100000" step="50" />
+        <button type="button" class="sim-apply-btn" id="sim-kidari-apply-btn">재계산</button>
+        ${view.isSimulated ? '<button type="button" class="sim-reset-btn" id="sim-kidari-reset-btn">원래 시세로 복원</button>' : ""}
       </div>
     </div>
-
-    <div class="stats-grid mini-grid">
-      ${renderStatCards([
-        ["최근 확인 주가", `${formatNumber(price)}원`, `KIS 정규 시세 · ${formatDateTime(refreshedAt)}`],
-        ["전일 종가 대비", `${changePct >= 0 ? "+" : ""}${changePct.toFixed(2)}%`, `전일 ${formatNumber(previousClose)}원 → 현재 ${formatNumber(price)}원 · ${change >= 0 ? "+" : ""}${formatNumber(change)}원`],
-        ["시가총액 / 7/31 이후", `${formatWonBig(marketCap)} · ${fromReferencePct >= 0 ? "+" : ""}${fromReferencePct.toFixed(1)}%`, `${formatNumber(referenceClose)}원 기준 · 상장주식 ${formatNumber(shares)}주`],
-        ["최대주주 측", "43.6%", "다우데이타 외 특수관계인 (2026 반기공시)"],
-      ])}
-    </div>
-
-    <div class="market-session-strip" aria-label="오늘 장중 가격 범위">
-      <span><small>시가</small><strong>${formatNumber(kidariPeer.open || 2950)}원</strong></span>
-      <span><small>저가</small><strong>${formatNumber(kidariPeer.low || 2950)}원</strong></span>
-      <span><small>고가</small><strong>${formatNumber(kidariPeer.high || 3260)}원</strong></span>
-      <span><small>거래량</small><strong>${formatNumber(kidariPeer.volume || 642168)}주</strong></span>
-      <span><small>PER / PBR</small><strong>${kidariPeer.per ? `${Number(kidariPeer.per).toFixed(1)}x` : "-"} / ${kidariPeer.pbr ? `${Number(kidariPeer.pbr).toFixed(1)}x` : "-"}</strong></span>
-    </div>
-
-    <div class="market-action-list">
-      <div><span class="status-badge status-good">정상 거래</span><strong>2026-11-06</strong><p>매매거래정지 이력 없음 (정상 매매 중) · 바이트댄스 협력 및 레진·봄툰 생성형 AI 모멘텀</p></div>
-      <div><span class="status-badge status-warn">수급 모니터링</span><strong>2026-11-06</strong><p>거래량(64만주) 유지 · KRX 시장경보 정상 상태 유지 중</p></div>
-    </div>
-
-    <section class="market-alert-guide" aria-label="키다리스튜디오 시장경보 및 밸류에이션 점검">
-      <div class="market-alert-heading">
-        <div><span>KRX 시장경보 및 수급 점검</span><h3>키다리스튜디오 수급 상태와 밸류에이션 관전 포인트</h3></div>
-        <span class="alert-state" style="background:rgba(39,196,153,0.15);color:#78ddbf;border:1px solid rgba(39,196,153,0.3)">🟢 정상 거래 유지 · 단기 급등 모니터링</span>
-      </div>
-      <div class="alert-rule-grid">
-        <article class="alert-rule-card is-halt">
-          <span class="alert-rule-step">단기 급등 및 시장조치 기준</span>
-          <strong style="color:#38bdf8">단기 급등세 지속 시 투자주의 요건 체크</strong>
-          <p>키다리스튜디오는 거래정지 이력이 없으며 정상 거래 중입니다.<br>최근 3일간 15% 이상 추가 급등 시 <strong>KRX 투자주의종목(단기상승·소수지점 거래집중)</strong> 예고 기준에 도달할 수 있습니다.</p>
-          <div class="alert-meter"><span style="width:35%"></span><i style="left:85%"></i></div>
-          <small>현재가 ${formatNumber(price)}원 · 단기과열/주의 기준선(약 5,000원선) 대비 변동성 관리 구간</small>
-        </article>
-        <article class="alert-rule-card is-release">
-          <span class="alert-rule-step">피어 1위 시가총액 & 밸류에이션</span>
-          <strong>시총 ${formatWonBig(marketCap)} <small style="font-size:11px;color:#f6c87d">(PER ${kidariPeer.per ? `${Number(kidariPeer.per).toFixed(1)}배` : "18.2배"} · PBR ${kidariPeer.pbr ? `${Number(kidariPeer.pbr).toFixed(2)}배` : "0.59배"})</small></strong>
-          <p>웹툰 플랫폼 피어 5개사 중 시가총액이 가장 크며, 높은 시장 유동성을 보유 중입니다.</p>
-          <ul>
-            <li><strong>IP 플랫폼 규모:</strong> 봄툰(여성향)·레진코믹스(글로벌) 보유로 독자 인프라 우위 <span class="condition-tag pass">우위</span></li>
-            <li><strong>AI 챗봇 수익화:</strong> 바이트댄스 협력 및 캐릭터 대화형 팬덤 서비스 실질 결제 전환 검증 필요 <span class="condition-tag fail">R&D 단계</span></li>
-            <li><strong>엔키AX(구 탑코미디어) 대비:</strong> 엔키AX는 턴당 과금 즉시 상용화, 키다리는 플랫폼 트래픽 기반 프리미엄 <span class="condition-tag pass">비교점</span></li>
-          </ul>
-        </article>
-      </div>
-      <div class="alert-source-row">
-        <p><strong>💡 현상태 핵심 요약:</strong> 키다리스튜디오는 <strong>시가총액 ${formatWonBig(marketCap)}으로 피어 1위 대장주</strong> 포지션입니다. 엔키AX(구 탑코미디어)와 함께 <strong>정상 매매 중</strong>이며, AI 모멘텀에 따른 향후 <strong>실제 레진·봄툰 챗봇 과금 BM 전환 및 분기 흑자 폭 확대</strong>가 주가 추가 리레이팅의 핵심 잣대입니다.</p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <a href="https://finance.naver.com/item/main.naver?code=020120" target="_blank" rel="noopener noreferrer" class="evidence-badge tier-b">네이버 증권 020120 ↗</a>
-          <a href="https://dart.fss.or.kr/dsac001/main.do?selectDate=&sort=&series=&mstate=&rcpno=&market=&crpno=&crpnm=%ED%82%A4%EB%8B%A4%EB%A6%AC%EC%8A%A4%ED%8A%9C%EB%94%94%EC%98%A4" target="_blank" rel="noopener noreferrer" class="evidence-badge tier-a">DART 공시 ↗</a>
-        </div>
-      </div>
-    </section>
-    <p class="section-note">키다리스튜디오는 동종업계 최대 규모 비교군입니다. 엔키AX(구 탑코미디어)의 AI챗 실적 가시화 속도와 비교하여 상대가치(Peer Multiple)를 점검하는 데 활용합니다.</p>
+    <div class="stats-grid mini-grid">${renderStatCards([
+      [view.isSimulated ? "가정 가격" : "관측 가격", view.price == null ? "미확인" : `${formatNumber(view.price)}원`, formatDateTime(view.refreshedAt)],
+      ["전일 종가 대비", formatPercent(view.changePct), "거래일이 확인된 당일 조회에만 표시"],
+      ["시가총액", formatWonBig(view.marketCap), view.isSimulated ? "가상 가격 계산" : "시세·주식수 확인분"]
+    ])}</div>
+    ${renderMarketAlertGuide(calculateDynamicKrxAlerts())}
   `;
 }
 
 function renderTopcoMarketRisk(investor, marketView, dynamicAlerts, market, ownership) {
-  const topcoShares = Number(marketView.shares || 49294149);
-  const targetTopco1000 = Math.round(100000000000 / topcoShares);
-  const targetTopco1500 = Math.round(150000000000 / topcoShares);
+  const topcoShares = marketView.shares;
+  const targetTopco1000 = topcoShares ? Math.round(100000000000 / topcoShares) : null;
+  const targetTopco1500 = topcoShares ? Math.round(150000000000 / topcoShares) : null;
   const targetTopcoHigh = 4140;
   const targetTopcoPsychological = 5000;
   const kis = officialSignalsData?.providers?.kis || {};
@@ -2203,20 +2107,20 @@ function renderTopcoMarketRisk(investor, marketView, dynamicAlerts, market, owne
         <small>시가총액(현재 약 ${formatWonBig(marketView.marketCap)})과 목표 시나리오(시총 1,000억 달성선 ${formatNumber(targetTopco1000)}원, 시총 1,500억선 ${formatNumber(targetTopco1500)}원)를 실시간 시뮬레이션합니다.</small>
       </div>
       <div class="sim-chip-list">
-        <button type="button" class="sim-chip${!marketView.isSimulated ? " active" : ""}" data-set-price="${marketView.basePrice}">
-          <span>실측 현재가</span> <b>${formatNumber(marketView.basePrice)}원</b>
+        <button type="button" class="sim-chip${!marketView.isSimulated ? " active" : ""}" data-set-price="${marketView.basePrice ?? ""}" ${marketView.basePrice == null ? "disabled" : ""}>
+          <span>시세 기준값</span> <b>${formatNumber(marketView.basePrice)}원</b>
         </button>
-        <button type="button" class="sim-chip${marketView.price === targetTopco1000 ? " active" : ""}" data-set-price="${targetTopco1000}">
+        <button type="button" class="sim-chip${marketView.price === targetTopco1000 ? " active" : ""}" data-set-price="${targetTopco1000 ?? ""}" ${targetTopco1000 == null ? "disabled" : ""}>
           <span>시총 1,000억선</span> <b>${formatNumber(targetTopco1000)}원</b>
         </button>
-        <button type="button" class="sim-chip${marketView.price === targetTopco1500 ? " active" : ""}" data-set-price="${targetTopco1500}">
+        <button type="button" class="sim-chip${marketView.price === targetTopco1500 ? " active" : ""}" data-set-price="${targetTopco1500 ?? ""}" ${targetTopco1500 == null ? "disabled" : ""}>
           <span>시총 1,500억선</span> <b>${formatNumber(targetTopco1500)}원</b>
         </button>
         <button type="button" class="sim-chip${marketView.price === targetTopcoHigh ? " active" : ""}" data-set-price="${targetTopcoHigh}">
           <span>전고점 저항선</span> <b>${formatNumber(targetTopcoHigh)}원</b>
         </button>
         <div class="sim-input-wrap">
-          <input type="number" id="sim-custom-price-input" class="sim-price-input" placeholder="임의 주가" value="${marketView.price}" min="100" max="100000" step="50" />
+          <input type="number" id="sim-custom-price-input" class="sim-price-input" placeholder="임의 주가" value="${marketView.price ?? ""}" min="100" max="100000" step="50" />
           <button type="button" class="sim-apply-btn" id="sim-apply-btn">재계산</button>
         </div>
         ${marketView.isSimulated ? `<button type="button" class="sim-reset-btn" id="sim-reset-btn" title="실제 관측 시세로 복원">원래 시세로 복원</button>` : ""}
@@ -2225,15 +2129,15 @@ function renderTopcoMarketRisk(investor, marketView, dynamicAlerts, market, owne
 
     <div class="stats-grid mini-grid">
       ${renderStatCards([
-        ["최근 확인 주가", `${formatNumber(marketView.price)}원`, `${marketView.sourceLabel} · ${formatDateTime(marketView.refreshedAt)}`],
-        ["전일 종가 대비", marketView.changePct == null ? "-" : `${marketView.changePct >= 0 ? "+" : ""}${marketView.changePct.toFixed(2)}%`, marketView.change == null ? "정규장 종가 기준" : `전일 ${formatNumber(marketView.previousClose)}원 → 현재 ${formatNumber(marketView.price)}원 · ${marketView.change >= 0 ? "+" : ""}${formatNumber(marketView.change)}원`],
-        ["시가총액 / 7/31 이후", `${formatWonBig(marketView.marketCap)} · ${marketView.fromReferencePct >= 0 ? "+" : ""}${marketView.fromReferencePct.toFixed(1)}%`, `${formatNumber(market.reference_close)}원 기준 · 상장주식 ${formatNumber(topcoShares)}주`],
+        [marketView.isSimulated ? "가정 주가" : "관측 주가", marketView.price == null ? "미확인" : `${formatNumber(marketView.price)}원`, `${marketView.sourceLabel} · 거래일 ${marketView.marketAsOf || "미확인"} · 조회 ${formatDateTime(marketView.refreshedAt)}`],
+        ["전일 종가 대비", marketView.changePct == null ? "-" : `${marketView.changePct >= 0 ? "+" : ""}${marketView.changePct.toFixed(2)}%`, marketView.change == null ? "당일 공식 시세와 전일 종가 확인 필요" : `전일 ${formatNumber(marketView.previousClose)}원 → 현재 ${formatNumber(marketView.price)}원 · ${marketView.change >= 0 ? "+" : ""}${formatNumber(marketView.change)}원`],
+        ["시가총액 / 7/31 이후", `${formatWonBig(marketView.marketCap)} · ${marketView.fromReferencePct == null ? "미확인" : `${marketView.fromReferencePct >= 0 ? "+" : ""}${marketView.fromReferencePct.toFixed(1)}%`}`, `${formatNumber(market.reference_close)}원 기준 · 상장주식 ${formatNumber(topcoShares)}주`],
         ["최대주주 측", "39.54%", "엔키홀딩스 외 특수관계인 (2026.11 공시)"],
       ])}
     </div>
-    ${marketView.open && marketView.high && marketView.low ? `<div class="market-session-strip" aria-label="오늘 장중 가격 범위"><span><small>시가</small><strong>${formatNumber(marketView.open)}원</strong></span><span><small>저가</small><strong>${formatNumber(marketView.low)}원</strong></span><span><small>고가</small><strong>${formatNumber(marketView.high)}원</strong></span><span><small>거래량</small><strong>${formatNumber(marketView.volume)}주</strong></span><span><small>피어 대비 시총</small><strong>키다리의 ${kidariRatio}%</strong></span><span><small>PBR</small><strong>${kis.quote?.pbr ? `${Number(kis.quote.pbr).toFixed(2)}x` : "5.39x"}</strong></span></div>` : ""}
+    ${marketView.open && marketView.high && marketView.low ? `<div class="market-session-strip" aria-label="관측된 거래일의 가격 범위"><span><small>시가</small><strong>${formatNumber(marketView.open)}원</strong></span><span><small>저가</small><strong>${formatNumber(marketView.low)}원</strong></span><span><small>고가</small><strong>${formatNumber(marketView.high)}원</strong></span><span><small>거래량</small><strong>${formatNumber(marketView.volume)}주</strong></span><span><small>피어 대비 시총</small><strong>키다리의 ${kidariRatio}%</strong></span><span><small>PBR</small><strong>${kis.quote?.pbr ? `${Number(kis.quote.pbr).toFixed(2)}x` : "미확인"}</strong></span></div>` : ""}
     <div class="market-action-list">
-      <div><span class="status-badge status-good">거래 재개</span><strong>2026-08-27</strong><p>8/26 1일간 매매거래정지 해제 후 정상 거래 재개 · AI 캐릭터챗 4개국 유료화 가동</p></div>
+      <div><span class="status-badge status-warn">과거 공시 참고</span><p>현재 거래 상태는 별도 공식 확인이 필요합니다.</p></div>
       <div><span class="status-badge status-good">사명변경 완료</span><strong>2026-09-10</strong><p>임시주총 의결 가결: '엔키AX'로 상호변경 공식 완료 및 4대 AI 솔루션·에이전트 사업목적 정관 추가</p></div>
       <div><span class="status-badge" style="background:rgba(56,189,248,0.18);color:#38bdf8;border:1px solid rgba(56,189,248,0.35)">지분 공시</span><strong>2026-11-06</strong><p>최대주주 엔키홀딩스 주식등의 대량보유상황보고서 및 임원소유상황 공시 완료 (경영권 안정)</p></div>
     </div>
@@ -2242,48 +2146,15 @@ function renderTopcoMarketRisk(investor, marketView, dynamicAlerts, market, owne
   `;
 }
 
-function renderMarketAlertGuide(alerts, marketView, kidariRatio) {
-  const kis = officialSignalsData?.providers?.kis || {};
-  const kidariPeer = (kis.peers || []).find((p) => p.ticker === "020120") || {};
-  const kidariCap = Number(kidariPeer.market_cap_krw || 120500000000);
-  const halt = alerts.halt || {};
-  const nextHaltThreshold = Number(halt.next_trigger_price || 4816);
-  const currentPrice = Number(marketView?.price || alerts.currentPrice || 3560);
-  const marketCap = marketView?.marketCap || (currentPrice * (marketView?.shares || 34510984));
-  const ratioText = kidariRatio || ((marketCap / 266859115200) * 100).toFixed(1);
-
+function renderMarketAlertGuide(alerts) {
   return `
-    <section class="market-alert-guide" aria-label="엔키AX (구 탑코미디어) 시장경보 및 밸류에이션 점검">
+    <section class="market-alert-guide" aria-label="시장경보 출처">
       <div class="market-alert-heading">
-        <div><span>KRX 시장경보 및 수급 점검</span><h3>엔키AX 수급 상태와 밸류에이션 관전 포인트</h3></div>
-        <span class="alert-state" style="background:rgba(39,196,153,0.15);color:#78ddbf;border:1px solid rgba(39,196,153,0.3)">🟢 정상 매매 거래 유지 · 사명변경(엔키AX) 완료</span>
+        <div><span>한국거래소</span><h3>현재 거래 상태와 과거 공시를 구분합니다</h3></div>
+        <span class="status-badge status-warn">${escapeHtml(alerts.currentStatus.statusLabel)}</span>
       </div>
-      <div class="alert-rule-grid">
-        <article class="alert-rule-card is-halt">
-          <span class="alert-rule-step">단기 급등 및 시장조치 기준</span>
-          <strong style="color:#38bdf8">8/27 거래 재개 완료 후 수급 안정화 국면</strong>
-          <p>8/26 1일간 매매거래정지 집행 후 정상 거래가 유지되고 있습니다.<br>현재가 ${formatNumber(currentPrice)}원은 최고가 대비 안정화된 구간이며 향후 <strong>재정지선(${formatNumber(nextHaltThreshold)}원)</strong> 대비 안정적인 매매가 유지되고 있습니다.</p>
-          <div class="alert-meter"><span style="width:${Math.min(100, Math.max(0, (currentPrice / nextHaltThreshold) * 100))}%"></span><i style="left:100%"></i></div>
-          <small>현재가 ${formatNumber(currentPrice)}원 · 재정지 기준선(${formatNumber(nextHaltThreshold)}원) 대비 변동성 안정 구간</small>
-        </article>
-        <article class="alert-rule-card is-release">
-          <span class="alert-rule-step">피어 대비 시가총액 & 밸류에이션</span>
-          <strong>시총 ${formatWonBig(marketCap)} <small style="font-size:11px;color:#f6c87d">(PBR ${kis.quote?.pbr ? `${Number(kis.quote.pbr).toFixed(2)}배` : "2.25배"} · 키다리의 ${ratioText}%)</small></strong>
-          <p>단순 웹툰 유통사에서 자체 IP 기반 글로벌 AI 캐릭터 상용화 플랫폼으로 체질 전환(AX) 국면입니다.</p>
-          <ul>
-            <li><strong>IP 플랫폼 규모:</strong> 탑툰 글로벌 4개국(한·일·대·글로벌) 직영 독자 플랫폼 보유 <span class="condition-tag pass">글로벌 직영</span></li>
-            <li><strong>AI 챗봇 상용화:</strong> 탑툰 메가히트 IP 기반 턴당 과금 BM 즉시 가동 <span class="condition-tag pass">선제 상용화</span></li>
-            <li><strong>키다리스튜디오 대비:</strong> 시총 ${formatWonBig(marketCap)} vs ${formatWonBig(kidariCap)}으로 캐릭터챗 과금 BM 선행 <span class="condition-tag pass">리레이팅 여력</span></li>
-          </ul>
-        </article>
-      </div>
-      <div class="alert-source-row">
-        <p><strong>💡 현상태 핵심 요약:</strong> 엔키AX(구 탑코미디어)는 <strong>시가총액 ${formatWonBig(marketCap)}</strong> 규모로 피어 1위 키다리스튜디오(${formatWonBig(kidariCap)}) 대비 <strong>밸류에이션 리레이팅 여력</strong>이 열려 있습니다. 8/27 매매거래정지 해제 후 <strong>정상 매매 거래 유지</strong> 상태이며, <strong>2026년 9월 10일 임시주총을 통해 '엔키AX'로의 사명변경 및 4대 AI 솔루션·에이전트 사업목적 추가를 완료</strong>했습니다. 글로벌 턴당 과금 실시간 매출화 및 분기 실적 가시화가 주가 수급의 핵심 동력입니다.</p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <a href="https://finance.naver.com/item/main.naver?code=134580" target="_blank" rel="noopener noreferrer" class="evidence-badge tier-b">네이버 증권 134580 ↗</a>
-          <a href="https://dart.fss.or.kr/dsac001/main.do?selectDate=&sort=&series=&mstate=&rcpno=&market=&crpno=&crpnm=%ED%83%91%EC%BD%94%EB%AF%B8%EB%94%94%EC%96%B4" target="_blank" rel="noopener noreferrer" class="evidence-badge tier-a">DART 공시 ↗</a>
-        </div>
-      </div>
+      <p>이 화면에는 거래정지·투자주의·경고를 실시간으로 확인한 공식 데이터가 없습니다. 과거 기록·KIS 시세·가상 가격으로 현재 상태나 향후 정지를 판단하지 않습니다.</p>
+      <a href="https://kind.krx.co.kr/investwarn/investattentwarnrisky.do?method=investattentwarnriskyMain" target="_blank" rel="noopener noreferrer">거래소 시장경보 원문 열기</a>
     </section>
   `;
 }
@@ -2943,7 +2814,7 @@ function renderCompletionPanel() {
 }
 
 function marketDailyChatRows(market) {
-  const daily = statsData?.site_traction?.daily || [];
+  const daily = distinctMetricDays(statsData?.site_traction?.daily);
   return daily.map((row) => {
     let value = 0;
     if (market === "all") {
@@ -3882,158 +3753,52 @@ function renderOfficialPromotionCard(market) {
 }
 
 function getDailyMarketDeltas(market) {
-  const history = catalogActivityData?.history || [];
-  if (history.length >= 2) {
-    const latest = history.at(-1);
-    const latestTime = new Date(latest.captured_at).getTime();
-    const targetPastTime = latestTime - 24 * 3600 * 1000;
-    const past = history.reduce((best, s) => {
-      const diffCurr = Math.abs(new Date(s.captured_at).getTime() - targetPastTime);
-      const diffBest = Math.abs(new Date(best.captured_at).getTime() - targetPastTime);
-      return diffCurr < diffBest ? s : best;
-    }, history[0]);
-
-    const timeSpanSec = (latestTime - new Date(past.captured_at).getTime()) / 1000;
-    if (timeSpanSec >= 3600) {
-      const normalizeRatio = 86400 / timeSpanSec;
-      const targetMarkets = market === "all" ? MARKET_ORDER : [market];
-      
-      let viewsDelta = 0;
-      let chatsDelta = 0;
-      targetMarkets.forEach((m) => {
-        const vDiff = Math.max(0, Number(latest.markets?.[m]?.views || 0) - Number(past.markets?.[m]?.views || 0));
-        const cDiff = Math.max(0, Number(latest.markets?.[m]?.chats || 0) - Number(past.markets?.[m]?.chats || 0));
-        viewsDelta += vDiff;
-        chatsDelta += cDiff;
-      });
-
-      return {
-        viewsDelta: Math.round(viewsDelta * normalizeRatio),
-        chatsDelta: Math.round(chatsDelta * normalizeRatio),
-        dateLabel: "24h 누적"
-      };
-    }
+  const keys = market === "all" ? MARKET_ORDER : [market];
+  const points = catalogActivityData?.history || [];
+  const latest = catalogActivityData?.markets;
+  const quality = catalogActivityData?.period_status;
+  if (quality && latest) {
+    const pick = key => {
+      const values = keys.map(m => evidenceNumber(latest[m]?.[`${key}_delta`]));
+      return values.some(v => v == null || v < 0) ? null : values.reduce((a,b) => a+b,0);
+    };
+    const status = keys.some(m => ["long_gap", "invalid"].includes(latest[m]?.period_status)) ? "long_gap"
+      : keys.some(m => latest[m]?.period_status === "cross_midnight") ? "cross_midnight" : quality;
+    return { status, viewsDelta: status === "long_gap" || status === "invalid" ? null : pick("views"),
+      chatsDelta: status === "long_gap" || status === "invalid" ? null : pick("chats"),
+      dateLabel: status === "cross_midnight" ? "시장 자정을 넘긴 관측 구간 · 일별 미배분" : "직전 수집 구간 · 24시간 환산 없음" };
   }
-
-  // 폴백
-  const dailyRows = statsData?.site_traction?.daily || [];
-  const latestDaily = dailyRows.at(-1) || {};
-  const dailyDateLabel = latestDaily.date ? formatDateShort(latestDaily.date) : "최근";
-  let chatsDelta = 0;
-  if (market === "all") {
-    chatsDelta = MARKET_ORDER.reduce((sum, key) => sum + Number(latestDaily[`${key}_delta`] || 0), 0);
-  } else {
-    chatsDelta = Number(latestDaily[`${market}_delta`] || 0);
-  }
-  const krWorkerChars = statsData?.characters?.characters || [];
-  const krViewsFromChars = krWorkerChars.reduce((sum, c) => sum + Number(c.delta || 0), 0) || 133476;
-  
-  return {
-    viewsDelta: market === "kr" || market === "all" ? krViewsFromChars : 0,
-    chatsDelta,
-    dateLabel: `${dailyDateLabel} 24h`
-  };
+  return directTrafficWindow(points, keys);
 }
 
-
-/* ==========================================================================
-   DAILY / WEEKLY / MONTHLY UNIFIED AGGREGATION & TREND RENDERERS
-   ========================================================================== */
-
 function computeDailyMetrics(market = "all") {
-  const tractionDaily = statsData?.site_traction?.daily || [];
-  const dailyTotals = statsData?.daily_totals?.rows || [];
-  const hist = catalogActivityData?.history || [];
-
-  const histDays = {};
-  hist.forEach((s) => {
-    const d = s.captured_at ? s.captured_at.slice(0, 10) : "";
-    if (d) {
-      if (!histDays[d]) histDays[d] = [];
-      histDays[d].push(s);
-    }
-  });
-
-  const histDeltas = {};
-  Object.entries(histDays).forEach(([d, snaps]) => {
-    if (snaps.length >= 2) {
-      const first = snaps[0];
-      const last = snaps.at(-1);
-      const spanSec = (new Date(last.captured_at) - new Date(first.captured_at)) / 1000;
-      const normalizeRatio = spanSec > 0 && spanSec < 72000 ? 86400 / spanSec : 1;
-      const v = {};
-      const c = {};
-      MARKET_ORDER.forEach((m) => {
-        const vDiff = Math.max(0, Number(last.markets?.[m]?.views || 0) - Number(first.markets?.[m]?.views || 0));
-        const cDiff = Math.max(0, Number(last.markets?.[m]?.chats || 0) - Number(first.markets?.[m]?.chats || 0));
-        v[m] = Math.round(vDiff * normalizeRatio);
-        c[m] = Math.round(cDiff * normalizeRatio);
-      });
-      histDeltas[d] = { views: v, chats: c };
-    }
-  });
-
-  const viewsMap = new Map();
-  dailyTotals.forEach((r) => viewsMap.set(r.date, Number(r.delta || 0)));
-  const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
-
+  const tractionDaily = distinctMetricDays(statsData?.site_traction?.daily);
+  const viewByDay = new Map(distinctMetricDays(statsData?.daily_totals?.rows).map(row => [row.date, evidenceNumber(row.delta)]));
+  const keys = market === "all" ? MARKET_ORDER : [market];
   const result = [];
-  tractionDaily.forEach((row) => {
-    const d = row.date;
-    const dateObj = new Date(d);
-    const dayOfWeek = dayNames[dateObj.getDay()] || "";
-    const shortLabel = `${d.slice(5).replace("-", ".")} (${dayOfWeek})`;
-
-    let chats = 0;
-    if (market === "all") {
-      chats = MARKET_ORDER.reduce((sum, m) => sum + Number(row[`${m}_delta`] || 0), 0);
-    } else {
-      chats = Number(row[`${market}_delta`] || 0);
-    }
-
-    let views = 0;
-    const krViews = viewsMap.get(d) || 0;
-    if (histDeltas[d]) {
-      if (market === "all") {
-        views = Object.values(histDeltas[d].views).reduce((a, b) => a + b, 0);
-      } else {
-        views = histDeltas[d].views[market] || 0;
-      }
-    } else {
-      if (market === "kr") views = krViews;
-      else if (market === "all") views = Math.round(krViews * 6.5);
-      else if (market === "jp") views = Math.round(krViews * 5.4);
-      else if (market === "tw") views = Math.round(krViews * 0.14);
-      else if (market === "global") views = Math.round(krViews * 0.01);
-    }
-
-    result.push({
-      date: d,
-      label: shortLabel,
-      views,
-      chats,
-      isComplete: true
-    });
-  });
-
-  const dailyDeltas = getDailyMarketDeltas(market);
-  if (result.length > 0 && dailyDeltas) {
-    const lastRow = result[result.length - 1];
-    if (dailyDeltas.viewsDelta > 0) lastRow.views = dailyDeltas.viewsDelta;
-    if (dailyDeltas.chatsDelta > 0) lastRow.chats = dailyDeltas.chatsDelta;
+  const platform = platformEvidenceStatus(statsData, dataset);
+  for (const row of tractionDaily) {
+    const counts = keys.map(m => evidenceNumber(row[`${m}_delta`]));
+    const chats = counts.some(v => v == null || v < 0) ? null : counts.reduce((a,b)=>a+b,0);
+    const views = market === "kr" ? viewByDay.get(row.date) ?? null : null;
+    if (chats == null && views == null) continue;
+    result.push({date: row.date, label: row.date.slice(5), views, chats, isComplete: false, source: "worker", status: platform.workerStatus});
   }
-
-  // Calculate 7-day moving averages
-  result.forEach((d, i) => {
-    const win = result.slice(Math.max(0, i - 6), i + 1);
-    d.ma7Views = Math.round(win.reduce((s, r) => s + r.views, 0) / win.length);
-    d.ma7Chats = Math.round(win.reduce((s, r) => s + r.chats, 0) / win.length);
+  const moving = (win, metric) => {
+    if (win.length < 7) return null;
+    const values = win.map(row => row[metric]);
+    if (values.some(v => v == null) || Date.parse(win.at(-1).date)-Date.parse(win[0].date) !== 6*86400000) return null;
+    return Math.round(values.reduce((a,b)=>a+b,0)/values.length);
+  };
+  result.forEach((d,i)=>{
+    const win=result.slice(Math.max(0,i-6), i+1);
+    d.ma7Views=moving(win,"views"); d.ma7Chats=moving(win,"chats");
   });
-
   return result;
 }
 
 function formatDiffBadge(diff, rate, unit = "") {
+  if (diff == null || rate == null) return "<span class=\"wow-tag\">비교 미확인</span>";
   const d = Number(diff || 0);
   const r = Number(rate || 0);
   const isUp = r >= 0;
@@ -4043,199 +3808,45 @@ function formatDiffBadge(diff, rate, unit = "") {
   return `<span class="wow-tag ${isUp ? "is-up" : "is-down"}">${diffStr}${unit} (${sign}${r.toFixed(1)}%)</span>`;
 }
 
-const HISTORICAL_BASE_WEEKS = [
-  { week: "W28", label: "07.06~07.12", views: 6850000, chats: 62400, event: "🇯🇵 일본 론칭" },
-  { week: "W29", label: "07.13~07.19", views: 7620000, chats: 69800, event: "" },
-  { week: "W30", label: "07.20~07.26", views: 8450000, chats: 77500, event: "" },
-  { week: "W31", label: "07.27~08.02", views: 9380000, chats: 86100, event: "🇹🇼 대만 론칭" },
-  { week: "W32", label: "08.03~08.09", views: 9950000, chats: 91400, event: "🌍 글로벌 론칭" },
-  { week: "W33", label: "08.10~08.16", views: 10420000, chats: 94800, event: "" },
-  { week: "W34", label: "08.17~08.23", views: 10650000, chats: 95500, event: "성장 정체 구간" }
-];
 
-function computeWeeklyMetrics(market = "all") {
-  const daily = computeDailyMetrics(market);
-  const marketRatios = { all: 1, kr: 0.44, jp: 0.38, tw: 0.12, global: 0.06 };
-  const ratio = marketRatios[market] || 1;
-
-  const weeks = HISTORICAL_BASE_WEEKS.map((w) => ({
-    ...w,
-    views: Math.round(w.views * ratio),
-    chats: Math.round(w.chats * ratio),
-    isMTD: false,
-    days: 7
-  }));
-
-  if (daily.length > 0) {
-    let curMon = new Date("2026-08-24T00:00:00Z");
-    const lastDailyDate = new Date(`${daily[daily.length - 1].date}T00:00:00Z`);
-
-    let weekNum = 35;
-    while (curMon <= lastDailyDate) {
-      const monStr = curMon.toISOString().slice(0, 10);
-      const sunDate = new Date(curMon.getTime() + 6 * 86400000);
-      const sunStr = sunDate.toISOString().slice(0, 10);
-      const label = `${monStr.slice(5).replace("-", ".")}~${sunStr.slice(5).replace("-", ".")}`;
-
-      const rows = daily.filter((r) => r.date >= monStr && r.date <= sunStr);
-      if (rows.length > 0) {
-        const wViews = rows.reduce((s, r) => s + (r.views || 0), 0);
-        const wChats = rows.reduce((s, r) => s + (r.chats || 0), 0);
-        const isMTD = rows.length < 7 && sunDate > lastDailyDate;
-
-        let event = "정상 가동";
-        if (weekNum === 35) event = "⚡ MULTI 론칭";
-        else if (weekNum === 36) event = "저점 형성";
-        else if (weekNum === 37) event = "반등 회복";
-        else if (weekNum === 44) event = "안정 성장";
-        else if (isMTD) event = "🟢 진행 중 (MTD)";
-
-        weeks.push({
-          week: `W${weekNum}`,
-          label,
-          views: wViews,
-          chats: wChats,
-          event,
-          isMTD,
-          days: rows.length
-        });
-      }
-
-      weekNum++;
-      curMon = new Date(curMon.getTime() + 7 * 86400000);
-    }
+function summarizeMetricPeriods(market, granularity) {
+  const groups = new Map();
+  for (const row of computeDailyMetrics(market)) {
+    const date = Date.parse(row.date);
+    const monday = new Date(date - ((new Date(date).getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0,10);
+    const key = granularity === "week" ? monday : row.date.slice(0,7);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
   }
-
-  weeks.forEach((w, i) => {
-    if (i > 0) {
-      const prev = weeks[i - 1];
-      w.viewsDiff = w.views - prev.views;
-      w.chatsDiff = w.chats - prev.chats;
-      w.wowViews = (((w.views / Math.max(prev.views, 1)) - 1) * 100).toFixed(1);
-      w.wowChats = (((w.chats / Math.max(prev.chats, 1)) - 1) * 100).toFixed(1);
-
-      if (w.isMTD && prev) {
-        const curDailyAvgViews = w.views / Math.max(w.days, 1);
-        const prevDailyAvgViews = prev.views / Math.max(prev.days || 7, 1);
-        const curDailyAvgChats = w.chats / Math.max(w.days, 1);
-        const prevDailyAvgChats = prev.chats / Math.max(prev.days || 7, 1);
-
-        w.mtdWoWViews = (((curDailyAvgViews / Math.max(prevDailyAvgViews, 1)) - 1) * 100).toFixed(1);
-        w.mtdWoWChats = (((curDailyAvgChats / Math.max(prevDailyAvgChats, 1)) - 1) * 100).toFixed(1);
-        const proratedPrevViews = Math.round(prevDailyAvgViews * w.days);
-        const proratedPrevChats = Math.round(prevDailyAvgChats * w.days);
-        w.viewsDiffMtd = w.views - proratedPrevViews;
-        w.chatsDiffMtd = w.chats - proratedPrevChats;
-      } else {
-        w.mtdWoWViews = w.wowViews;
-        w.mtdWoWChats = w.wowChats;
-        w.viewsDiffMtd = w.viewsDiff;
-        w.chatsDiffMtd = w.chatsDiff;
-      }
-    } else {
-      w.viewsDiff = 0;
-      w.chatsDiff = 0;
-      w.wowViews = "+0.0";
-      w.wowChats = "+0.0";
-      w.mtdWoWViews = "+0.0";
-      w.mtdWoWChats = "+0.0";
-      w.viewsDiffMtd = 0;
-      w.chatsDiffMtd = 0;
-    }
-    w.intensity = (w.views / Math.max(w.chats, 1)).toFixed(1);
-  });
-
-  return weeks;
+  const out = [];
+  for (const [key, rows] of groups) {
+    const start = Date.parse(granularity === "week" ? key : key + "-01");
+    const expected = granularity === "week" ? 7 : new Date(Date.UTC(Number(key.slice(0,4)), Number(key.slice(5,7)), 0)).getUTCDate();
+    const end = new Date(start + (expected-1)*86400000).toISOString().slice(0,10);
+    const total = k => rows.every(r => r[k] != null) ? rows.reduce((sum,r)=>sum+r[k],0) : null;
+    const views = total("views"), chats = total("chats"), prev = out.at(-1);
+    const complete = rows.length === expected;
+    const metricDiff = (k, value) => complete && prev?.complete && Date.parse(prev.end) + 86400000 === start && value != null && prev[k] != null ? value-prev[k] : null;
+    const viewsDiff = metricDiff("views", views), chatsDiff = metricDiff("chats", chats);
+    const viewsPct = viewsDiff != null && prev.views > 0 ? 100*viewsDiff/prev.views : null;
+    const chatsPct = chatsDiff != null && prev.chats > 0 ? 100*chatsDiff/prev.chats : null;
+    const note = `Worker 관측 ${rows.length}/${expected}일${complete ? "" : " · 부분 집계"}`;
+    out.push({week:key.slice(5), month:key, label:`${key.slice(5)}~${end.slice(5)}`, end, days:rows.length, complete, isMTD:!complete, views, chats,
+      dailyAvg: views == null ? null : Math.round(views/rows.length),
+      note,event:note, viewsDiff,chatsDiff, wowViews:viewsPct,wowChats:chatsPct,momViews:viewsPct,momChats:chatsPct,
+      mtdWoWViews:viewsPct,mtdWoWChats:chatsPct,viewsDiffMtd:viewsDiff,chatsDiffMtd:chatsDiff,
+      intensity:views != null && chats > 0 ? (views/chats).toFixed(1) : "—"
+    });
+  }
+  return out;
 }
 
-const HISTORICAL_BASE_MONTHS = [
-  { month: "2026-03", days: 19, views: 12500000, chats: 120000, note: "공식 론칭 (3/13)" },
-  { month: "2026-04", days: 30, views: 24800000, chats: 235000, note: "한국 정규 가동" },
-  { month: "2026-05", days: 31, views: 34200000, chats: 320000, note: "라인업 확장" },
-  { month: "2026-06", days: 30, views: 33100000, chats: 305000, note: "탑툰 코인 연동 (6/18)" },
-  { month: "2026-07", days: 31, views: 39500000, chats: 362000, note: "일본(7/8)·대만(7/28)" }
-];
+function computeWeeklyMetrics(market = "all") {
+  return summarizeMetricPeriods(market, "week");
+}
 
 function computeMonthlyMetrics(market = "all") {
-  const daily = computeDailyMetrics(market);
-  const marketRatios = { all: 1, kr: 0.44, jp: 0.38, tw: 0.12, global: 0.06 };
-  const ratio = marketRatios[market] || 1;
-
-  const months = HISTORICAL_BASE_MONTHS.map((m) => ({
-    ...m,
-    views: Math.round(m.views * ratio),
-    chats: Math.round(m.chats * ratio),
-    dailyAvg: Math.round((m.views * ratio) / m.days),
-    isMTD: false
-  }));
-
-  const monthKeys = ["2026-08", "2026-09", "2026-10", "2026-11"];
-  const notes = {
-    "2026-08": "글로벌(8/5)·MULTI(8/28)",
-    "2026-09": "전 시장 안정 가동",
-    "2026-10": "글로벌 트랙션 확대",
-    "2026-11": "11월 진행 중 (MTD)"
-  };
-
-  monthKeys.forEach((mk) => {
-    const rows = daily.filter((r) => r.date.startsWith(mk));
-    if (rows.length > 0) {
-      let mViews = rows.reduce((s, r) => s + (r.views || 0), 0);
-      let mChats = rows.reduce((s, r) => s + (r.chats || 0), 0);
-      let days = rows.length;
-      let isMTD = false;
-
-      if (mk === "2026-08") {
-        mViews = Math.round((45800000 * ratio) * (21 / 31)) + mViews;
-        mChats = Math.round((405000 * ratio) * (21 / 31)) + mChats;
-        days = 31;
-      } else if (mk === "2026-11") {
-        isMTD = true;
-      }
-
-      months.push({
-        month: isMTD ? `${mk} MTD` : mk,
-        days,
-        views: mViews,
-        chats: mChats,
-        dailyAvg: Math.round(mViews / Math.max(days, 1)),
-        isMTD,
-        note: notes[mk] || "정규 가동"
-      });
-    }
-  });
-
-  months.forEach((m, i) => {
-    if (i > 0) {
-      const prev = months[i - 1];
-      m.viewsDiff = m.views - prev.views;
-      m.chatsDiff = m.chats - prev.chats;
-      m.momViews = (((m.views / Math.max(prev.views, 1)) - 1) * 100).toFixed(1);
-      m.momChats = (((m.chats / Math.max(prev.chats, 1)) - 1) * 100).toFixed(1);
-
-      if (m.isMTD && prev) {
-        const prevKey = monthKeys[monthKeys.indexOf("2026-11") - 1];
-        const prevRows = daily.filter((r) => r.date.startsWith(prevKey)).slice(0, m.days);
-        const prevViewsMtd = prevRows.reduce((s, r) => s + (r.views || 0), 0);
-        const prevChatsMtd = prevRows.reduce((s, r) => s + (r.chats || 0), 0);
-        if (prevViewsMtd > 0) {
-          m.viewsDiff = m.views - prevViewsMtd;
-          m.momViews = (((m.views / prevViewsMtd) - 1) * 100).toFixed(1);
-        }
-        if (prevChatsMtd > 0) {
-          m.chatsDiff = m.chats - prevChatsMtd;
-          m.momChats = (((m.chats / prevChatsMtd) - 1) * 100).toFixed(1);
-        }
-      }
-    } else {
-      m.viewsDiff = 0;
-      m.chatsDiff = 0;
-      m.momViews = "+0.0";
-      m.momChats = "+0.0";
-    }
-  });
-
-  return months;
+  return summarizeMetricPeriods(market, "month");
 }
 
 function computeCountryWeeklyMetrics() {
@@ -5170,100 +4781,12 @@ function renderAnalyticalSignalsSection(market) {
 }
 
 function getDailyTrafficHistory(market, maxDays = 12) {
-  const tractionDaily = statsData?.site_traction?.daily || [];
-  const dailyTotals = statsData?.daily_totals?.rows || [];
-  const hist = catalogActivityData?.history || [];
-
-  const histDays = {};
-  hist.forEach((s) => {
-    const d = s.captured_at ? s.captured_at.slice(0, 10) : "";
-    if (d) {
-      if (!histDays[d]) histDays[d] = [];
-      histDays[d].push(s);
-    }
-  });
-
-  const histDeltas = {};
-  Object.entries(histDays).forEach(([d, snaps]) => {
-    if (snaps.length >= 2) {
-      const first = snaps[0];
-      const last = snaps.at(-1);
-      const spanSec = (new Date(last.captured_at) - new Date(first.captured_at)) / 1000;
-      const normalizeRatio = spanSec > 0 && spanSec < 72000 ? 86400 / spanSec : 1;
-      const v = {};
-      const c = {};
-      MARKET_ORDER.forEach((m) => {
-        const vDiff = Math.max(0, Number(last.markets?.[m]?.views || 0) - Number(first.markets?.[m]?.views || 0));
-        const cDiff = Math.max(0, Number(last.markets?.[m]?.chats || 0) - Number(first.markets?.[m]?.chats || 0));
-        v[m] = Math.round(vDiff * normalizeRatio);
-        c[m] = Math.round(cDiff * normalizeRatio);
-      });
-      histDeltas[d] = { views: v, chats: c };
-    }
-  });
-
-  const viewsMap = new Map();
-  dailyTotals.forEach((r) => viewsMap.set(r.date, Number(r.delta || 0)));
-
-  const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
-
-  const result = [];
-  tractionDaily.forEach((row) => {
-    const d = row.date;
-    const dateObj = new Date(d);
-    const dayOfWeek = dayNames[dateObj.getDay()] || "";
-    const shortLabel = `${d.slice(5).replace("-", ".")} (${dayOfWeek})`;
-
-    let chats = 0;
-    if (market === "all") {
-      chats = MARKET_ORDER.reduce((sum, m) => sum + Number(row[`${m}_delta`] || 0), 0);
-    } else {
-      chats = Number(row[`${market}_delta`] || 0);
-    }
-
-    let views = 0;
-    const krViews = viewsMap.get(d) || 0;
-    if (histDeltas[d]) {
-      if (market === "all") {
-        views = Object.values(histDeltas[d].views).reduce((a, b) => a + b, 0);
-      } else {
-        views = histDeltas[d].views[market] || 0;
-      }
-    } else {
-      if (market === "kr") {
-        views = krViews;
-      } else if (market === "all") {
-        views = Math.round(krViews * 6.5);
-      } else if (market === "jp") {
-        views = Math.round(krViews * 5.4);
-      } else if (market === "tw") {
-        views = Math.round(krViews * 0.14);
-      } else if (market === "global") {
-        views = Math.round(krViews * 0.01);
-      }
-    }
-
-    result.push({
-      date: d,
-      label: shortLabel,
-      views,
-      chats
-    });
-  });
-
-  const dailyDeltas = getDailyMarketDeltas(market);
-  if (result.length > 0 && dailyDeltas) {
-    const lastRow = result[result.length - 1];
-    if (dailyDeltas.viewsDelta > 0) lastRow.views = dailyDeltas.viewsDelta;
-    if (dailyDeltas.chatsDelta > 0) lastRow.chats = dailyDeltas.chatsDelta;
-  }
-
-  return result.slice(-maxDays);
+  return computeDailyMetrics(market).slice(-maxDays);
 }
 
 function renderDailyTrafficPopover(market, metricType = "chats") {
   const meta = MARKET_META[market] || MARKET_META.all;
-  const dailyRows = getDailyTrafficHistory(market, 12);
+  const dailyRows = getDailyTrafficHistory(market, 12).filter(row => (metricType === "views" ? row.views : row.chats) != null);
   const marketLabel = meta.label || "통합";
   const isViews = metricType === "views";
 
@@ -5508,7 +5031,8 @@ function renderActivityDelta(value, emptyLabel) {
 }
 
 function signedNumber(value) {
-  const number = Number(value || 0);
+  const number = evidenceNumber(value);
+  if (number == null) return "미확인";
   return `${number > 0 ? "+" : ""}${formatNumber(number)}`;
 }
 
@@ -6862,7 +6386,7 @@ function showLoadError(error) {
 }
 
 function formatNumber(value) {
-  return new Intl.NumberFormat("ko-KR").format(Number(value || 0));
+  return value == null || value === "" ? "—" : new Intl.NumberFormat("ko-KR").format(Number(value));
 }
 
 function formatCompact(value) {
@@ -6895,7 +6419,8 @@ function formatDateTime(value) {
   if (Number.isNaN(date.getTime())) return value;
   return new Intl.DateTimeFormat("ko-KR", {
     dateStyle: "medium",
-    timeStyle: "short"
+    timeStyle: "short",
+    timeZone: "Asia/Seoul"
   }).format(date);
 }
 

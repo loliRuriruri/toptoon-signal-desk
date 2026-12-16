@@ -218,7 +218,7 @@ assert(/id="ai-analysis-output" hidden><\/pre>/.test(html), "preset analysis out
 assert(js.includes('recentRevenueForMarket("all")'), "headline recent run-rate must recompute the all-market total from observed deltas");
 assert(js.includes("REVENUE_ASSUMPTION_STORAGE_KEY") && js.includes("revenueFromChats"), "shared revenue assumption model is missing");
 assert(!/chatsNumber\s*\*\s*2354/.test(js), "character estimates must use the shared revenue assumption");
-assert(js.includes("haltJudgmentClose"), "KRX halt UI must use the judgment-date close");
+assert(js.includes("KRX 현재 거래 상태 미확인") && !/isHalted:\s*false/.test(js), "KRX UI must not infer a current trading status from historical prices");
 assert(js.includes("characterHourlyMetrics"), "character detail must calculate normalized hourly metrics");
 assert(js.includes("characterPeriodMetrics"), "character detail must expose a source-aware observed/24h period metric");
 assert(js.includes("시간당 평균 조회") && js.includes("시간당 평균 대화"), "character detail hourly metric labels are missing");

@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
+import { dartDisclosureDates, kisQuoteTradeDate, normalizeKisProviderEvidence } from "./official-evidence.mjs";
 
 const projectRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const peerUniverse = [
@@ -132,7 +133,7 @@ async function refreshOpenDart() {
       company: item.corp_name,
       report: item.report_nm,
       receipt_no: item.rcept_no,
-      filed_at: item.rcept_dt,
+      ...dartDisclosureDates(item),
       filer: item.flr_nm,
       url: `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${encodeURIComponent(item.rcept_no)}`
     }))
@@ -223,6 +224,7 @@ function parseKisOutput(output = {}) {
     volume: Number(output.acml_vol || 0),
     shares_outstanding: listedShares,
     market_cap_krw: Number(output.hts_avls || 0) * 100000000 || price * listedShares,
+    market_as_of: kisQuoteTradeDate(output),
     per: Number(output.per || 0) || null,
     pbr: Number(output.pbr || 0) || null
   };
@@ -260,6 +262,7 @@ async function refreshKis() {
   }
 
   let primaryQuote = null;
+  let quoteObservedAt = null;
   let priceHistory = [];
   let peerResults = {};
   let brokerTokenStatus = null;
@@ -287,6 +290,7 @@ async function refreshKis() {
 
       brokerTokenStatus = brokerRes.token_status || {};
       primaryQuote = parseKisOutput(brokerRes.primary?.output || {});
+      quoteObservedAt = new Date().toISOString();
       priceHistory = (brokerRes.price_history || [])
         .map((row) => ({
           date: String(row.stck_bsop_date || ""),
@@ -366,6 +370,7 @@ async function refreshKis() {
     };
 
     primaryQuote = await fetchDirectQuote(ticker);
+    quoteObservedAt = new Date().toISOString();
 
     const now = new Date();
     const dynamicDaysBack = 60;
@@ -568,6 +573,7 @@ async function refreshKis() {
     } : null,
     ticker,
     quote: primaryQuote,
+    observed_at: quoteObservedAt,
     price_history: priceHistory,
     historical_references: historicalReferences,
     market_alert: marketAlert,
@@ -647,7 +653,7 @@ for (const [id, task] of allTaskDefs) {
     const result = await task();
     providers[id] = {
       ...result,
-      observed_at: result.status === "ok" ? attemptedAt : (result.observed_at || null),
+      observed_at: result.observed_at || (result.status === "ok" && id !== "kis" ? attemptedAt : null),
       attempted_at: attemptedAt
     };
   } catch (error) {
@@ -659,13 +665,15 @@ for (const [id, task] of allTaskDefs) {
       ? {
           ...previousProviders[id],
           status: "cached",
-          observed_at: previousProviders[id].observed_at || previousSnapshot.generated_at || null,
+          observed_at: previousProviders[id].observed_at || (id !== "kis" ? previousSnapshot.generated_at : null) || null,
           attempted_at: attemptedAt,
           note: `최근 갱신 실패 · 이전 정상 응답 유지 (${note})`
         }
       : { status: "error", observed_at: null, attempted_at: attemptedAt, note };
   }
 }
+
+if (providers.kis) providers.kis = normalizeKisProviderEvidence(providers.kis);
 
 const output = { generated_at: new Date().toISOString(), providers };
 const jsonBody = `${JSON.stringify(output, null, 2)}\n`;
