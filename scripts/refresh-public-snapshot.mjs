@@ -318,7 +318,7 @@ async function collectMarket(market) {
     total = batch.total;
     totalPages = batch.pages;
     expected = { total, pages: totalPages };
-    if (!pageRows.length || rows.length >= total) break;
+    if (!batch.rows.length || rows.length >= total) break;
     page++;
   }
 

@@ -29,3 +29,28 @@ test("same KST market/day is flagged without destroying source rows", () => {
   assert.deepEqual(dateIntegrity(a),["kr:2026-12-16"]);
   assert.equal(a.length,3);
 });
+
+import fs from "node:fs";
+import vm from "node:vm";
+import path from "node:path";
+test("real collector paginates 51 fake records without writing or calling a live API", async () => {
+  const source = fs.readFileSync(new URL("../scripts/refresh-public-snapshot.mjs", import.meta.url), "utf8");
+  const start = source.indexOf("async function collectMarket(");
+  const stop = source.indexOf("const marketResults", start);
+  assert.ok(start >= 0 && stop > start);
+  const requests = [];
+  const context = vm.createContext({
+    catalogPage, counter, path, assetRoot:"unused", mkdirSync:() => {}, previousCatalog:null,
+    fetchJson: async url => {
+      const page = Number(new URL(url).searchParams.get("page"));
+      requests.push(page);
+      return {success:true,data:{pagination:{total:51,totalPages:2,page},
+        data:Array.from({length:page===1?50:1},(_,i)=>({id:(page-1)*50+i+1,name:"Synthetic record",viewCount:3,chatCount:i===0?undefined:0}))}};
+    }
+  });
+  vm.runInContext(source.slice(start,stop),context);
+  const got = await context.collectMarket({key:"kr",site:"KR",host:"https://example.invalid",sourceId:"fixture",locale:"ko"});
+  assert.deepEqual(requests,[1,2]);
+  assert.equal(got.records.length,51);
+  assert.equal(got.records[50].chats,null);
+});
