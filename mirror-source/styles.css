@@ -11189,3 +11189,20 @@ main.page-shell,
 .cohort-works-grid .cohort-work-poster.is-placeholder{display:none}
 .cohort-works-grid .cohort-work-markets{display:flex;flex-wrap:wrap;gap:.3rem;margin:0}
 .cohort-works-grid .cohort-work-markets li{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:.25rem;padding:.12rem .36rem}
+
+/* Keep each work as one full-width row even when approved posters are sparse. */
+#works-showcase .cohort-works-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0;border-block:1px solid #334762}
+#works-showcase .cohort-work-card{
+  display:block;min-inline-size:0;margin:0;padding:.45rem 0;border:0;border-block-end:1px solid #334762;
+  border-radius:0;background:none;
+}
+#works-showcase .cohort-work-card:last-child{border-block-end:0}
+#works-showcase .cohort-work-open{display:flex;align-items:center;flex-wrap:wrap;gap:.35rem .55rem;min-inline-size:0}
+#works-showcase .cohort-work-open>h4,#works-showcase .cohort-work-open>span{margin:0}
+#works-showcase .cohort-work-poster:not(.is-placeholder){inline-size:clamp(55px,11vw,88px);flex:none;border-radius:5px;aspect-ratio:1.5}
+#works-showcase .cohort-work-poster .cohort-work-rank{top:3px;left:3px;padding:1px 4px}
+#works-showcase :is(.cohort-work-counts,.cohort-work-markets){padding-inline:0;justify-content:flex-start;gap:.3rem .65rem}
+#works-showcase .cohort-work-counts{padding-block:.24rem}
+#works-showcase .cohort-work-markets{padding-block:0}
+#works-showcase .cohort-work-banner-link{margin:.18rem 0}
+#validation-view .investment-quote-strip p > span > strong{white-space:nowrap}
