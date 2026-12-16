@@ -1,5 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { catalogPage, counter, delta, intervalKind, endpointMetadata } from "./snapshot-integrity.mjs";
 
 const root = process.cwd();
 const dataDir = path.join(root, "data");
@@ -306,17 +307,17 @@ async function collectMarket(market) {
   const rows = [];
   let total = 0;
   let totalPages = 1;
+  const seen = new Set();
+  let expected;
 
   while (page <= totalPages) {
     const apiUrl = `${market.host}/api/characters?page=${page}&limit=${limit}`;
     const payload = await fetchJson(apiUrl, `${market.host}/`);
-    if (payload?.success !== true) {
-      throw new Error(`${market.site} API returned success=false`);
-    }
-    const pageRows = payload?.data?.data || [];
-    rows.push(...pageRows);
-    total = Number(payload?.data?.pagination?.total ?? rows.length);
-    totalPages = Number(payload?.data?.pagination?.totalPages ?? 1);
+    const batch = catalogPage(payload, { page, limit, seen, expected });
+    rows.push(...batch.rows);
+    total = batch.total;
+    totalPages = batch.pages;
+    expected = { total, pages: totalPages };
     if (!pageRows.length || rows.length >= total) break;
     page++;
   }
@@ -391,8 +392,8 @@ async function collectMarket(market) {
       detailed_intro: detailedIntro,
       custom_world_summary: customWorldSummary,
       hashtags,
-      views: Number(character.viewCount || 0),
-      chats: Number(character.chatCount || 0),
+      views: counter(character.viewCount),
+      chats: counter(character.chatCount),
       thumbnail_url: finalThumbnailUrl,
       safe_video_url: safeVideoUrl || null,
       local_image: imageFile ? `images_${market.key}/${imageFile}` : null,
@@ -554,6 +555,7 @@ const previousByKey = new Map(
   (previousCatalog?.records || []).map((record) => [`${record.site}:${Number(record.character_id)}`, record])
 );
 const baselineAt = previousCatalog?.generated_at || null;
+const currentPeriodStatus = intervalKind(baselineAt, capturedAt);
 const baselineTime = baselineAt ? new Date(baselineAt).getTime() : Number.NaN;
 const capturedTime = new Date(capturedAt).getTime();
 const intervalSeconds = Number.isFinite(baselineTime) && Number.isFinite(capturedTime)
@@ -567,11 +569,11 @@ const activityMarkets = Object.fromEntries(marketResults.map((result) => {
       character_id: record.character_id,
       character_name: record.character_name,
       current_views: record.views,
-      previous_views: previous ? Number(previous.views || 0) : null,
-      delta: previous ? record.views - Number(previous.views || 0) : null,
+      previous_views: counter(previous?.views),
+      delta: delta(previous?.views, record.views),
       current_chats: record.chats,
-      previous_chats: previous ? Number(previous.chats || 0) : null,
-      chat_delta: previous ? record.chats - Number(previous.chats || 0) : null,
+      previous_chats: counter(previous?.chats),
+      chat_delta: delta(previous?.chats, record.chats),
       baseline_at: previous ? baselineAt : null,
       last_seen: capturedAt,
       comparison_status: previous ? "matched" : "new"
@@ -585,8 +587,11 @@ const activityMarkets = Object.fromEntries(marketResults.map((result) => {
     captured_at: capturedAt,
     interval_seconds: intervalSeconds,
     record_count: rows.length,
-    comparable_count: matchedRows.length,
+    comparable_count: matchedRows.filter((row) => row.delta != null && row.chat_delta != null).length,
     new_count: rows.length - matchedRows.length,
+    missing_views_count: rows.filter((row) => row.current_views == null).length,
+    missing_chats_count: rows.filter((row) => row.current_chats == null).length,
+    period_status: currentPeriodStatus,
     views_delta: matchedRows.reduce((sum, row) => sum + row.delta, 0),
     chats_delta: matchedRows.reduce((sum, row) => sum + row.chat_delta, 0),
     negative_views_count: matchedRows.filter((row) => row.delta < 0).length,
@@ -602,7 +607,9 @@ function aggregateCatalogSnapshot(catalog, capturedAt) {
     return [market.key, {
       characters: marketRows.length,
       views: marketRows.reduce((sum, row) => sum + Number(row.views || 0), 0),
-      chats: marketRows.reduce((sum, row) => sum + Number(row.chats || 0), 0)
+      chats: marketRows.reduce((sum, row) => sum + Number(row.chats || 0), 0),
+      missing_views_count: marketRows.filter((row) => counter(row.views) == null).length,
+      missing_chats_count: marketRows.filter((row) => counter(row.chats) == null).length
     }];
   }));
   return { captured_at: capturedAt, markets: snapshotMarkets };
@@ -626,21 +633,22 @@ function compactCharacterInterval(activity) {
   const compactMarkets = Object.fromEntries(markets.map((market) => {
     const rows = activity?.markets?.[market.key]?.rows || [];
     const comparable = rows
-      .filter((row) => row?.comparison_status === "matched" && Number.isFinite(Number(row.delta)) && Number.isFinite(Number(row.chat_delta)))
-      .map((row) => [String(Number(row.character_id)), [Number(row.delta), Number(row.chat_delta)]]);
+      .filter((row) => row?.comparison_status === "matched" && Number.isFinite(row.delta) && Number.isFinite(row.chat_delta))
+      .map((row) => [String(Number(row.character_id)), [row.delta, row.chat_delta]]);
     return [market.key, Object.fromEntries(comparable)];
   }));
   return {
     captured_at: activity.captured_at,
     baseline_at: activity.baseline_at,
     interval_seconds: seconds,
+    period_status: intervalKind(activity.baseline_at, activity.captured_at),
     markets: compactMarkets
   };
 }
 
 const characterHistoryByTime = new Map();
 for (const interval of previousActivity?.character_history || []) {
-  if (interval?.captured_at && interval?.markets) characterHistoryByTime.set(interval.captured_at, interval);
+  if (interval?.captured_at && interval?.markets) characterHistoryByTime.set(interval.captured_at, { ...interval, period_status: intervalKind(interval.baseline_at, interval.captured_at) });
 }
 // Migrate the immediately previous detailed interval so this feature starts with
 // useful coverage before the next scheduled runs have accumulated a full day.
@@ -661,9 +669,10 @@ const activityPayload = {
   captured_at: capturedAt,
   baseline_at: baselineAt,
   interval_seconds: intervalSeconds,
+  period_status: currentPeriodStatus,
   source_tier: "B",
   definition: "For each site and character ID, current public cumulative counter minus the immediately previous locally stored public catalog snapshot.",
-  caveat: "Character hourly rates normalize comparable collection intervals within a rolling 24-hour window. They are public counter changes, not unique users, payments or revenue. New characters without a prior row have null deltas; negative values are retained as source corrections or counter resets.",
+  caveat: "Character hourly rates normalize comparable collection intervals within a rolling 24-hour window. They are public counter changes, not unique users, payments or revenue. Missing counters and new entries without a baseline have null deltas. Negative values are retained as source corrections or counter resets. Cross-midnight and long-gap intervals are measured across their full span but are not attributable to one KST day.",
   history,
   character_history: characterHistory,
   markets: activityMarkets
@@ -728,14 +737,21 @@ if (existsSync(previousStatsPath)) {
 }
 
 let statsPayload = null;
+const metadataByKey = {};
+const checkedAt = new Date().toISOString();
 try {
   const settledEntries = await Promise.all(Object.entries(statsEndpoints).map(async ([key, endpoint]) => {
     try {
       const data = await fetchJson(`${workerBase}/api/${endpoint}`, `${workerBase}/`);
+      if (data == null || typeof data !== "object" || data.success === false) throw new Error("Invalid worker endpoint response");
+      metadataByKey[key] = endpointMetadata(data, checkedAt);
       return [key, data];
     } catch (endpointError) {
       console.warn(`Tracker worker endpoint "${endpoint}" failed (${endpointError.message}). Using previous snapshot.`);
-      return [key, previousStats?.[key] ?? null];
+      const fallback = previousStats?.[key] ?? null;
+      const previousEndpoint = previousStats?.freshness?.endpoints?.[key] ?? (fallback == null ? null : endpointMetadata(fallback, previousStats.captured_at || checkedAt));
+      metadataByKey[key] = endpointMetadata(null, checkedAt, previousEndpoint, fallback != null);
+      return [key, fallback];
     }
   }));
 
@@ -744,7 +760,12 @@ try {
     source: workerBase,
     source_tier: "C",
     caveat: "Public third-party tracker snapshot. Revenue nowcasts, IR benchmarks and margin assumptions are not audited financial statements.",
-    ...Object.fromEntries(settledEntries)
+    ...Object.fromEntries(settledEntries),
+    source_fallback: Object.values(metadataByKey).some((entry) => entry.source_fallback),
+    freshness: {
+      combined_status: Object.values(metadataByKey).every((entry) => entry.status === "LIVE") ? "LIVE" : Object.values(metadataByKey).every((entry) => ["STALE", "UNAVAILABLE"].includes(entry.status)) ? "STALE" : "PARTIAL",
+      endpoints: metadataByKey
+    }
   };
   statsPayload.site_revenue = computeSiteRevenue(statsPayload.site_traction, statsPayload.revenue_nowcast) ?? previousStats?.site_revenue;
 } catch (error) {
@@ -753,7 +774,12 @@ try {
     statsPayload = {
       ...previousStats,
       captured_at: new Date().toISOString(),
-      source_fallback: true
+      source_fallback: true,
+      freshness: {
+        ...previousStats.freshness,
+        combined_status: "STALE",
+        endpoints: Object.fromEntries(Object.keys(statsEndpoints).map((key) => [key, endpointMetadata(null, checkedAt, previousStats?.freshness?.endpoints?.[key] ?? (previousStats[key] == null ? null : endpointMetadata(previousStats[key], previousStats.captured_at || checkedAt)), previousStats[key] != null)]))
+      }
     };
     if (!statsPayload.site_revenue) {
       statsPayload.site_revenue = computeSiteRevenue(statsPayload.site_traction, statsPayload.revenue_nowcast);
