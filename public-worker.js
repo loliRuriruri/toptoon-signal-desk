@@ -57,6 +57,15 @@ export default {
         return new Response("Motion preview temporarily unavailable", { status: 502 });
       }
     }
+    if (!["GET", "HEAD"].includes(request.method)) {
+      return new Response("Method not allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+    }
+    const staticFiles = new Set(["/", "/index.html", "/styles.css", "/app.js", "/analytics-core.js", "/snapshot.json", "/robots.txt"]);
+    const dataFiles = new Set(["characters","character-activity","daily-rollup","character-cohort-rollup","stats","validation","official-signals","official-promotions","official-home-banners","ai-diagnosis","image-map"].map(n=>"/data/"+n+".js"));
+    const approvedImage = /^\/assets\/(?:shared\/[a-f0-9]{20}|home-banners\/(?:kr|jp|global|tw)\/[^/]+)\.(?:png|jpe?g|webp|gif|avif)$/i.test(url.pathname);
+    if (!staticFiles.has(url.pathname) && !dataFiles.has(url.pathname) && !approvedImage) {
+      return new Response("Not found", { status: 404, headers: { "X-Content-Type-Options":"nosniff" } });
+    }
     return env.ASSETS.fetch(request);
   }
 };
