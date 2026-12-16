@@ -6,14 +6,14 @@ const source=fs.readFileSync(new URL('../app.js', import.meta.url),'utf8');
 function load({stale=true, trendSegment='week', rows}={}){
  const series=rows||[{date:'2026-11-17',views:null,chats:20},{date:'2026-11-18',views:null,chats:30},{date:'2026-11-19',views:null,chats:40}];
  const ctx=vm.createContext({
- MARKET_META:{all:{label:'통합'}},state:{trendSegment},dataset:{generated_at:'2026-12-16T14:39:00Z'},
- statsData:{captured_at:'2026-12-16T14:39:00Z',freshness:{stale,observed_date:'2026-11-19'}},
+ MARKET_ORDER:['kr','jp','global','tw'], MARKET_META:{all:{label:'통합'}},state:{trendSegment},dataset:{generated_at:'2026-12-16T14:39:00Z'},
+ catalogActivityData:null, statsData:{captured_at:'2026-12-16T14:39:00Z',freshness:{stale,observed_date:'2026-11-19'}},
  formatNumber:v=>v==null?'—':String(v),formatCompact:v=>v==null?'0':String(v),
  escapeHtml:String,escapeAttr:String,formatDateTime:String,
  computeDailyMetrics:()=>series,computeWeeklyMetrics:()=>[{week:'11-16',month:'2026-11-16',label:'11-16~11-22',end:'2026-11-22',views:null,chats:90,wowChats:null,intensity:'—',isMTD:true}],
  computeMonthlyMetrics:()=>[{month:'2026-11',label:'11-01~11-30',end:'2026-11-30',views:null,chats:90,momChats:null,days:3}],
  });
- for(const f of ['evidenceNumber','kstEvidenceDay','platformEvidenceStatus','formatDiffBadge','activityDeltaText','consecutiveActivityChange','observedBar','renderLiveActivitySection','renderTrendSegmentSection','computeGrowthStatus']){
+ for(const f of ['evidenceNumber','kstEvidenceDay','platformEvidenceStatus','formatDiffBadge','activityDeltaText','consecutiveActivityChange','observedBar','computeDirectCatalogTrend','renderDirectCatalogTrend','renderLiveActivitySection','renderTrendSegmentSection','computeGrowthStatus']){
   const m=source.match(new RegExp('^function '+f+'\\([^\\n]*\\n[\\s\\S]*?^}','m'));
   if(m)vm.runInContext(m[0],ctx);
  }

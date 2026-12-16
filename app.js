@@ -4051,9 +4051,111 @@ function renderLiveActivitySection(market, today = kstEvidenceDay(new Date().toI
   </div>`;
 }
 
+function computeDirectCatalogTrend(input, market, segment = "week") {
+  const keyset = market === "all" ? MARKET_ORDER : MARKET_ORDER.includes(market) ? [market] : [];
+  const excluded = { invalid: 0, long_gap: 0, cross_midnight: 0, overlap: 0, conflicting: 0 };
+  const byEnd = new Map();
+  for (const row of Array.isArray(input) ? input : []) {
+    const start = Date.parse(row?.baseline_at), end = Date.parse(row?.captured_at);
+    const span = (end - start) / 1000;
+    if (!keyset.length || !Number.isFinite(span) || span <= 0 || Math.abs(span - row?.interval_seconds) > 1 || !Number.isFinite(row?.interval_seconds)) {
+      excluded.invalid++;
+      continue;
+    }
+    if (span > 36 * 3600) { excluded.long_gap++; continue; }
+    const day = kstEvidenceDay(row.captured_at);
+    if (!day || kstEvidenceDay(row.baseline_at) !== day) { excluded.cross_midnight++; continue; }
+    const payload = keyset.map(key => {
+      const entries = row.markets?.[key];
+      return entries && typeof entries === "object" ? Object.entries(entries).sort(([a], [b]) => a.localeCompare(b)) : [];
+    });
+    const fingerprint = JSON.stringify([start, payload]);
+    const prior = byEnd.get(end);
+    if (prior) {
+      if (prior.fingerprint !== fingerprint) prior.conflict = true;
+      continue;
+    }
+    byEnd.set(end, { start, end, span, day, payload, fingerprint });
+  }
+  const intervals = [...byEnd.values()].sort((a,b) => a.start - b.start || a.end - b.end);
+  const overlap = new Set();
+  for (let i = 0; i < intervals.length; i++) {
+    for (let j = i + 1; j < intervals.length && intervals[j].start < intervals[i].end; j++) {
+      overlap.add(intervals[i]); overlap.add(intervals[j]);
+    }
+  }
+  const groups = new Map();
+  for (const window of intervals) {
+    if (window.conflict) { excluded.conflicting++; continue; }
+    if (overlap.has(window)) { excluded.overlap++; continue; }
+    const date = Date.parse(window.day);
+    const week = new Date(date - ((new Date(date).getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0,10);
+    const period = segment === "week" ? week : segment === "month" ? window.day.slice(0,7) : window.day;
+    const expected = segment === "week" ? 7 : segment === "month" ? new Date(Date.UTC(Number(period.slice(0,4)), Number(period.slice(5,7)), 0)).getUTCDate() : 1;
+    const start = Date.parse(segment === "month" ? period + "-01" : period);
+    const end = new Date(start + (expected - 1) * 86400000).toISOString().slice(0,10);
+    if (!groups.has(period)) groups.set(period, { period, end, expectedDays:expected, days:new Set(), intervals:0, seconds:0, views:null, chats:null, viewsIntervals:0, chatsIntervals:0, missing:0, resets:0 });
+    const group = groups.get(period);
+    group.days.add(window.day);
+    group.intervals++;
+    group.seconds += window.span;
+    for (const [type, idx] of [["views",0],["chats",1]]) {
+      let total = 0, hasEveryMarket = true;
+      for (const entries of window.payload) {
+        let seen = false;
+        for (const [, pair] of entries) {
+          const value = pair?.[idx];
+          if (!Number.isSafeInteger(value)) { group.missing++; continue; }
+          if (value < 0) { group.resets++; continue; }
+          seen = true; total += value;
+        }
+        if (!seen) hasEveryMarket = false;
+      }
+      // An incomplete all-market interval is not silently summed as the four-market total.
+      if (hasEveryMarket) {
+        group[type] = (group[type] ?? 0) + total;
+        group[type+"Intervals"]++;
+      }
+    }
+  }
+  const rows = [...groups.values()].sort((a,b)=>b.period.localeCompare(a.period)).map(({days,...value})=>{
+    const partial = days.size < value.expectedDays || value.seconds < value.expectedDays * 86400 || value.chatsIntervals < value.intervals || value.viewsIntervals < value.intervals || value.missing > 0 || value.resets > 0;
+    return { ...value, observedDays:days.size, partial };
+  });
+  return { rows, excluded };
+}
+
+function renderDirectCatalogTrend(market, segment, activity = catalogActivityData) {
+  const direct = computeDirectCatalogTrend(activity?.character_history, market, segment);
+  const { rows, excluded } = direct;
+  const selectedMode = {week:"주간",day:"일간",month:"월간"}[segment] || "주간";
+  const dataAt = activity?.captured_at ? formatDateTime(activity.captured_at) : "미확인";
+  const note = `자정 횡단 ${formatNumber(excluded.cross_midnight)} · 36시간 초과 ${formatNumber(excluded.long_gap)} · 겹침/충돌 ${formatNumber(excluded.overlap + excluded.conflicting)} · 형식 오류 ${formatNumber(excluded.invalid)} 구간 제외`;
+  return `<section class="chart-card" data-direct-catalog-trend="${selectedMode}">
+    <div class="chart-heading"><div>
+      <h3>직접 수집 · 공개 캐릭터 대화 증가 (${selectedMode})</h3>
+      <p class="stat-help">원본 카탈로그 수집 ${escapeHtml(dataAt)} (KST) · 외부 Worker 또는 MULTI와 별개</p>
+    </div><span class="sample-badge">직접 관측</span></div>
+    <p class="section-note">스냅샷 사이 공개 카운터 증가분입니다. 고유 이용자, 유료 대화, 하루 전체 집계가 아닙니다. 관측되지 않은 날짜는 0이나 추정값으로 채우지 않습니다.</p>
+    <p class="section-note">${escapeHtml(note)}</p>
+    ${rows.length ? `<div class="table-wrap"><table class="trend-data-table">
+      <thead><tr><th scope="col">기간 (KST)</th><th scope="col">관측일 / 달력일</th><th scope="col">포착 구간 / 시간</th><th scope="col">공개 대화 증가</th><th scope="col">공개 조회 증가</th><th scope="col">범위</th></tr></thead>
+      <tbody>${rows.slice(0,segment === "day" ? 31 : segment === "week" ? 27 : 12).map(row=>`<tr data-direct-period="${escapeAttr(row.period)}">
+       <th scope="row">${escapeHtml(row.period)}${segment === "week" ? " ~ " + escapeHtml(row.end) : ""}</th>
+       <td>${row.observedDays}/${row.expectedDays}일</td>
+       <td>${row.intervals}구간 · ${(row.seconds/3600).toFixed(2)}시간</td>
+       <td data-direct-chats>${row.chats == null ? "미확인" : "+" + formatNumber(row.chats)}</td>
+       <td>${row.views == null ? "미확인" : "+" + formatNumber(row.views)}</td>
+       <td>${row.partial ? "부분 관측" : "관측 기간 충족"}${row.chatsIntervals < row.intervals ? ` · 대화 ${row.chatsIntervals}/${row.intervals}구간` : ""}${row.missing || row.resets ? ` · 결측 ${row.missing} / 리셋 ${row.resets} 제외` : ""}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>` : '<p class="empty-inline">일자에 배정할 수 있는 관측 구간이 없습니다.</p>'}
+  </section>`;
+}
+
 function renderTrendSegmentSection(market) {
   const meta = MARKET_META[market] || MARKET_META.all;
   const currentSeg = state.trendSegment || "week";
+  const direct = renderDirectCatalogTrend(market, currentSeg);
   const daily = computeDailyMetrics(market);
   const weekly = computeWeeklyMetrics(market);
   const monthly = computeMonthlyMetrics(market);
@@ -4277,6 +4379,8 @@ function renderTrendSegmentSection(market) {
         <button type="button" class="segment-btn${currentSeg === "month" ? " is-active" : ""}" data-trend-segment="month">월간 (MONTH)</button>
       </div>
     </div>
+    ${direct}
+    <h3>외부 Worker · 과거 관측 (직접 수집과 합산하지 않음)</h3>
     <p class="section-note">Worker 마지막 관측 ${escapeHtml(daily.at(-1)?.date || "미확인")} · 막대는 공개 대화 카운터 증가분입니다. 고유 이용자수와 다르며, 결측·부분 관측을 0이나 완전 집계로 채우지 않습니다.</p>
     ${viewHtml}
   `;
