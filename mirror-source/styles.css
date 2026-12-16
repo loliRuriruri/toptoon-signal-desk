@@ -9896,3 +9896,209 @@ span.mp-ripple {
 
 .trend-table-disclosure [hidden]{display:none!important}.trend-table-disclosure [data-trend-table-toggle]{padding:.5rem .85rem;margin-top:1rem;min-height:44px}
 .dashboard-ux #trend-detail-table:not([hidden]){display:block;width:100%;min-width:0;max-width:100%;overflow-x:auto}
+
+/* TOPTOON grouped dashboard. Append after the current dark-theme stylesheet. */
+.dashboard-group-nav,
+.dashboard-group,
+.trend-pagination {
+  --group-accent: var(--accent, #62a8ff);
+  --group-text: var(--text, #eef4fc);
+  --group-sub: var(--sub, #adbed2);
+  --group-border: var(--border, #354358);
+  --group-surface: var(--panel-2, #111a29);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.dashboard-group-nav,
+.dashboard-group-nav > :is(ul, ol) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  align-items: stretch;
+  overflow: visible;
+}
+.dashboard-group-nav {
+  margin: .5rem 0 .9rem;
+  padding: .5rem;
+  border: 1px solid var(--group-border);
+  border-radius: .75rem;
+  background: var(--group-surface);
+}
+.dashboard-group-nav > :is(ul, ol) {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dashboard-group-nav li {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.dashboard-group-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-block-size: 2.5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: .35rem .7rem;
+  border: 1px solid var(--group-border);
+  border-radius: .55rem;
+  background: transparent;
+  color: var(--group-sub);
+  font-size: .8125rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: center;
+  text-decoration: none;
+  white-space: normal;
+}
+.dashboard-group-nav a:hover {
+  border-color: var(--group-accent);
+  color: var(--group-text);
+  transform: none;
+}
+.dashboard-group-nav a:is(.is-active, [aria-current="page"], [aria-current="location"], [aria-current="true"]) {
+  border-color: var(--group-accent);
+  background: color-mix(in srgb, var(--group-accent) 16%, var(--group-surface));
+  color: var(--group-text);
+  box-shadow: inset 0 -2px var(--group-accent);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.dashboard-group {
+  --group-anchor-offset: calc(max(3rem, var(--site-header-height, 0px)) + .75rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .7rem;
+  margin-block: 0 1rem;
+  padding: clamp(.55rem, 1.4vw, 1rem);
+  border: 1px solid var(--group-border);
+  border-radius: .85rem;
+  background: color-mix(in srgb, var(--group-surface) 60%, transparent);
+}
+.dashboard-group,
+.dashboard-group :where([id^="section-"], .dashboard-group-heading[id]) {
+  scroll-margin-block-start: var(--group-anchor-offset);
+}
+.dashboard-group:target {
+  border-color: color-mix(in srgb, var(--group-accent) 65%, var(--group-border));
+}
+.dashboard-group > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.dashboard-group > .panel {
+  margin-block: 0;
+}
+.dashboard-group-heading {
+  display: grid;
+  gap: .25rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: .1rem .15rem .55rem;
+  border-block-end: 1px solid var(--group-border, var(--border, #354358));
+  color: var(--group-text, var(--text, #eef4fc));
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dashboard-group-heading :where(h2, h3, p) { margin: 0; }
+.dashboard-group-heading :is(h2, h3),
+.dashboard-group-heading:is(h2, h3) {
+  font-size: clamp(1rem, 2vw, 1.3rem);
+  font-weight: 750;
+}
+.dashboard-group-heading :where(p:not(.section-kicker)) {
+  color: var(--group-sub, var(--sub, #adbed2));
+  font-size: .8125rem;
+}
+
+.trend-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .42rem .55rem;
+  margin-block: .5rem;
+  padding: .4rem;
+  border: 1px solid var(--group-border);
+  border-radius: .65rem;
+  background: var(--group-surface);
+  color: var(--group-text);
+  font-size: .8125rem;
+  line-height: 1.35;
+}
+.trend-pagination > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.trend-pagination :is(button, a, select) {
+  box-sizing: border-box;
+  min-block-size: 2.5rem;
+  min-inline-size: 2.5rem;
+  max-inline-size: 100%;
+  padding: .35rem .65rem;
+  border: 1px solid var(--group-border);
+  border-radius: .5rem;
+  background: transparent;
+  color: var(--group-text);
+  font: inherit;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  text-align: center;
+  white-space: normal;
+}
+.trend-pagination :is(button, a):not(:disabled):not([aria-disabled="true"]):hover {
+  border-color: var(--group-accent);
+  color: var(--group-text);
+  transform: none;
+}
+.trend-pagination :is(:disabled, [aria-disabled="true"]) {
+  color: var(--group-sub);
+  opacity: .6;
+  cursor: not-allowed;
+}
+.trend-pagination :where([aria-live], .trend-page-status, .trend-pagination-status, output) {
+  color: var(--group-sub);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.dashboard-group-nav a:focus-visible,
+.dashboard-group[tabindex]:focus-visible,
+.dashboard-group-heading[tabindex]:focus-visible,
+.trend-pagination :is(button, a, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--group-accent, var(--accent, #62a8ff));
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .dashboard-group-nav { gap: .35rem; }
+  .dashboard-group-nav a,
+  .trend-pagination :is(button, a, select) {
+    min-block-size: 2.75rem;
+  }
+  .trend-pagination :is(button, a, select) { min-inline-size: 2.75rem; }
+  .dashboard-group {
+    gap: .55rem;
+    padding: .45rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-group-nav a,
+  .trend-pagination :is(button, a, select) { transition: none; }
+}
+
+
+/* Keep one sticky layer in the grouped view: links clear the measured site header. */
+.stats-view:has(.dashboard-group-nav) .business-scope-bar {
+  position: relative;
+  inset-block-start: auto;
+}
+
+.trend-table-pages [hidden]{display:none!important}.trend-table-scroll{display:block;max-width:100%;min-width:0;overflow-x:auto}.dashboard-inline-link{color:var(--accent)}

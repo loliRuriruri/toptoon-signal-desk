@@ -51,7 +51,7 @@
           </div>
           <nav class="view-tabs" aria-label="화면 탭">
             <button class="tab-button" type="button" data-view="stats">활동 요약</button>
-            <button class="tab-button" type="button" data-view="validation">공시·주가 검증</button>
+            <button class="tab-button" type="button" data-view="validation">투자·공시</button>
             <button class="tab-button" type="button" data-view="characters">캐릭터</button>
           </nav>
         </div>
@@ -85,50 +85,44 @@
             <span>공개본 <strong id="shared-snapshot-published">확인 중</strong></span>
             <span id="local-snapshot-pending" hidden role="status">게시 전 변경 있음</span>
           </div>
-          <details class="snapshot-source">
-            <summary>출처와 읽는 법</summary>
-            <p>공개 API의 누적 조회(viewCount)·대화(chatCount) 카운터가 관측 구간에서 변한 횟수입니다. 구독자·고유 이용자·결제자·실제 매출은 이 자료로 알 수 없습니다.</p>
-            <p>직접 수집과 외부 Worker·MULTI는 별도 출처입니다. 초기 시장별 이력에는 추정치가 포함됩니다. 빈 기간은 0이 아닙니다. 주가·공시는 별도 탭에서 원문과 거래일을 확인하세요.</p>
-          </details>
-        </div>
-        <div class="dashboard-primary">
-          <section id="section-overview" class="panel live-activity-panel" aria-live="polite"></section>
-          <section id="section-trends" class="panel trend-segment-panel" aria-live="polite"></section>
-        </div>
-        <details class="dashboard-disclosure" id="dashboard-markets">
-          <summary>시장별 비교 · MULTI 이력</summary>
+          </div>
+        <nav class="dashboard-group-nav" aria-label="통계 구역으로 이동">
+          <a href="#view=stats&amp;market=all&amp;section=group-activity" data-dashboard-section="group-activity" aria-current="location">활동 분석</a>
+          <a href="#view=stats&amp;market=all&amp;section=group-character-ip" data-dashboard-section="group-character-ip">캐릭터·IP</a>
+          <a href="#view=stats&amp;market=all&amp;section=group-history" data-dashboard-section="group-history">과거 관측</a>
+        </nav>
+        <section class="dashboard-group" id="group-activity" aria-labelledby="group-activity-title" tabindex="-1">
+          <div class="dashboard-group-heading">
+            <h3 id="group-activity-title">활동 분석</h3>
+            <p>공개 API에서 관측한 조회·대화 카운터의 변화입니다. 고유 이용자·구독자·결제자·실제 매출을 뜻하지 않습니다.</p>
+          </div>
+          <div class="dashboard-primary">
+            <section id="section-overview" class="panel live-activity-panel" aria-live="polite"></section>
+            <section id="section-trends" class="panel trend-segment-panel" aria-live="polite"></section>
+          </div>
           <section id="section-markets" class="panel markets-multi-panel" aria-live="polite"></section>
-        </details>
-        <details class="dashboard-disclosure" id="dashboard-cohort">
-          <summary>캐릭터 · IP 상세</summary>
-          <section id="section-cohort-ip" class="panel cohort-ip-panel" aria-live="polite"></section>
-        </details>
-        <details class="dashboard-disclosure" id="dashboard-history">
-          <summary>주요 이벤트 · 관측 상세 · 과거 Worker 참고</summary>
           <section id="section-launch" class="panel growth-launch-panel" aria-live="polite"></section>
+          <div id="activity-supporting-data" class="stats-dashboard" aria-live="polite"></div>
+        </section>
+        <section class="dashboard-group" id="group-character-ip" aria-labelledby="group-character-ip-title" tabindex="-1">
+          <div class="dashboard-group-heading">
+            <h3 id="group-character-ip-title">캐릭터·IP</h3>
+            <p>캐릭터의 출시 경과와 작품별 공개 대화 누적을 확인합니다. <a class="dashboard-inline-link" href="#view=characters&amp;market=all">캐릭터·작품 검색</a></p>
+          </div>
+          <section id="section-cohort-ip" class="panel cohort-ip-panel" aria-live="polite"></section>
+        </section>
+        <section class="dashboard-group" id="group-history" aria-labelledby="group-history-title" tabindex="-1">
+          <div class="dashboard-group-heading">
+            <h3 id="group-history-title">과거 관측</h3>
+            <p>직접 수집과 외부 Worker·MULTI는 별도입니다. 초기 시장별 이력에 추정치가 포함되며, 관측 공백은 0이 아닙니다.</p>
+          </div>
           <section id="section-signals" class="panel analytical-signals-panel" aria-live="polite"></section>
+          <section id="section-multi-history" class="panel markets-multi-panel" aria-label="MULTI 과거 참고"></section>
           <div class="stats-market-area">
             <div class="stats-grid market-kpi-grid" id="stats-market-kpi-grid" aria-live="polite"></div>
             <p class="market-data-definition" id="stats-market-definition"></p>
           </div>
-        </details>
-        <details class="dashboard-disclosure" id="dashboard-scenarios">
-          <summary>가정으로 환산한 활동 금액 · 실제 매출 아님</summary>
-        <div class="panel stats-intro valuation-revenue-panel" id="section-revenue">
-          <div class="panel-heading">
-            <div>
-              <p class="section-kicker">분석 시나리오 · 공식 실적 아님</p>
-              <h2 id="stats-title">활동량 × 가정 단가</h2>
-            </div>
-            <p class="snapshot-note" id="stats-captured-at">통계 스냅샷을 불러오는 중...</p>
-          </div>
-          <div class="revenue-model-disclaimer"><span class="tier-pill tier-estimate">ESTIMATE</span><p><strong>분석 모델 안내:</strong> 아래 값은 공개 활동량을 이용한 분석 시나리오 모델이며 회사가 공시한 ToptoonChat 단독 매출이나 확정 실적이 아닙니다.</p></div>
-          <p class="section-note hero-note" id="stats-caveat"></p>
-          <div id="main-kpi-grid" aria-live="polite"></div>
-        </div>
-
-          <div class="stats-dashboard" id="stats-dashboard" aria-live="polite"></div>
-        </details>
+        </section>
       </section>
 
       <section class="validation-view" id="validation-view" aria-labelledby="validation-title" hidden>
@@ -143,11 +137,35 @@
           <p class="section-note" id="validation-caveat"></p>
           <div class="stats-grid" id="validation-kpi-grid" aria-live="polite"></div>
         </div>
+        <nav class="dashboard-group-nav investment-nav" aria-label="투자·공시 구역으로 이동">
+          <a href="#view=validation&amp;market=all&amp;section=validation-title" data-dashboard-section="validation-title" aria-current="location">공식 공시·주가</a>
+          <a href="#view=validation&amp;market=all&amp;section=group-investment-scenarios" data-dashboard-section="group-investment-scenarios">가정 시나리오</a>
+        </nav>
         <div class="validation-dashboard" id="validation-dashboard" aria-live="polite"></div>
 
         
 
         <div class="validation-dashboard validation-detail" id="validation-detail" aria-live="polite"></div>
+        <section class="dashboard-group dashboard-ux" id="group-investment-scenarios" aria-labelledby="group-investment-title" tabindex="-1">
+          <div class="dashboard-group-heading">
+            <h3 id="group-investment-title">참고: 가정 시나리오</h3>
+            <p>앞의 공식 공시·시세와 구분되는 값입니다. 공개 활동 카운터에서 계산하며 실제 실적이 아닙니다.</p>
+          </div>
+        <div class="panel stats-intro valuation-revenue-panel" id="section-revenue">
+          <div class="panel-heading">
+            <div>
+              <p class="section-kicker">분석 시나리오 · 공식 실적 아님</p>
+              <h2 id="stats-title">활동량 × 가정 단가</h2>
+            </div>
+            <p class="snapshot-note" id="stats-captured-at">통계 스냅샷을 불러오는 중...</p>
+          </div>
+          <div class="revenue-model-disclaimer"><span class="tier-pill tier-estimate">ESTIMATE</span><p><strong>분석 모델 안내:</strong> 아래 값은 공개 활동량을 이용한 분석 시나리오 모델이며 회사가 공시한 ToptoonChat 단독 매출이나 확정 실적이 아닙니다.</p></div>
+          <p class="section-note hero-note" id="stats-caveat"></p>
+          <div id="main-kpi-grid" aria-live="polite"></div>
+        </div>
+
+          <div class="stats-dashboard" id="stats-dashboard" aria-live="polite"></div>
+        </section>
       </section>
 
       <section class="browser panel" id="character-view" aria-labelledby="browser-title" hidden>
