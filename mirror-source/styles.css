@@ -11381,3 +11381,42 @@ main.page-shell,
 @keyframes main-tab-glitch{0%{transform:translateX(0);opacity:.72}55%{transform:translateX(-3px);opacity:.48}100%{transform:translateX(2px);opacity:0}}
 @media(max-width:360px){.site-header .view-tabs [data-view]{gap:.16rem;padding-inline:.3rem}.site-header .view-tabs .main-tab-icon{inline-size:.88rem;block-size:.88rem}}
 @media(prefers-reduced-motion:reduce){.main-tab-pulse,.main-tab-pulse i{display:none;animation:none}}
+
+/* Unified framework for chart tools, character details and scoped controls. */
+#stats-view,#validation-view,#character-view{--ui-frame:#334c67;--ui-accent:#98d6fa;--ui-surface:#13243a}
+#stats-view :is(#section-trends,#section-launch,#section-signals),#validation-view :is(.investment-quote-strip,.validation-intro),#character-view .character-browser-heading{border-color:var(--ui-frame)}
+.frame-icon{display:inline-grid;place-items:center;inline-size:1.15rem;block-size:1.15rem;border:1px solid #82b8dd;border-radius:50%;color:#ccecff;font:700 .72rem/1 system-ui;flex:none}
+.trend-context-row{display:flex;justify-content:space-between;align-items:center;gap:.18rem .68rem;flex-wrap:wrap}
+.trend-context-row>.section-note{margin:0;flex:1 1 22rem}
+.trend-context-anchor{position:relative;flex:none}
+.trend-context-trigger{display:inline-flex;align-items:center;gap:.33rem;min-block-size:44px}
+.trend-context-tip{position:absolute;z-index:20;inset-inline-end:0;inset-block-end:calc(100% + .18rem);visibility:hidden;opacity:0;inline-size:max-content;max-inline-size:min(15rem,80vw);padding:.36rem .52rem;border:1px solid #577493;border-radius:.38rem;background:#111f31;color:#eff8ff;font-size:.75rem;pointer-events:none;transition:opacity .15s}
+.trend-context-anchor:has(button:not([data-tip-dismissed]):is(:hover,:focus-visible):not([aria-expanded=true])) .trend-context-tip{visibility:visible;opacity:1}
+#trend-context-panel{position:fixed;inset:auto;margin:0;box-sizing:border-box;inline-size:min(21rem,calc(100vw - 16px));max-block-size:calc(100dvh - 16px);overflow:auto;padding:.65rem .75rem;border:1px solid #6b9abf;border-radius:.55rem;background:#16283e;color:#e7f2ff;box-shadow:0 12px 25px #060d18aa}
+#trend-context-panel:popover-open{animation:frame-popover .18s ease-out}
+#trend-context-panel .trend-context-heading{display:flex;justify-content:space-between;align-items:center;gap:.4rem}
+#trend-context-panel li{margin:.21rem 0;font-size:.81rem;line-height:1.42}
+#trend-context-panel ul{padding-inline-start:1.12rem;margin:.25rem 0 .45rem}
+#trend-context-panel .ghost-button,#trend-context-panel a{min-block-size:44px}
+#trend-context-panel a{display:inline-flex;align-items:center}
+@keyframes frame-popover{from{opacity:.6;translate:0 4px}to{opacity:1;translate:none}}
+:is(#stats-view,#character-view) .market-tabs button[aria-pressed=true]{border-color:#8fcff8;box-shadow:inset 0 -2px #8fcff8}
+:is(#stats-view,#character-view) .market-tabs button[aria-pressed=true]>span::before{content:"";display:inline-block;inline-size:.36rem;block-size:.64rem;margin-inline:.08rem .30rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(42deg);vertical-align:baseline}
+#character-dialog{position:fixed;inset:0 0 0 auto;margin:0;box-sizing:border-box;inline-size:min(800px,100vw);max-inline-size:100vw;block-size:100dvh;max-block-size:100dvh;overflow:auto;overscroll-behavior:contain;border-radius:.9rem 0 0 .9rem;border-color:#4b668a;padding:clamp(.55rem,2vw,1.25rem)}
+#character-dialog[open]{animation:character-drawer-enter .24s cubic-bezier(.22,1,.36,1) both}
+#character-dialog[open]::backdrop{background:#071221a3;backdrop-filter:none}
+#character-dialog .dialog-close{inline-size:44px;block-size:44px}
+#character-dialog .detail-breadcrumb{display:flex;align-items:center;gap:.28rem;min-block-size:44px;color:#b5cee7;font-size:.79rem;padding-inline-end:.35rem}
+#character-dialog .detail-breadcrumb button{min-block-size:44px;padding-inline:.48rem;flex:none}
+#character-dialog .detail-breadcrumb [aria-current=page]{font-weight:700;color:#e8f3ff;overflow-wrap:anywhere}
+#character-dialog p.linked-dialog-actions{margin:.12rem 0 .55rem}
+@keyframes character-drawer-enter{from{translate:100% 0}to{translate:0 0}}
+.manual-deploy-panel .deploy-step-list{--step-rail:#405876;gap:.24rem}
+.manual-deploy-panel .deploy-step-list>li{position:relative;border:0;background:transparent}
+.manual-deploy-panel .deploy-step-list>li:before{content:"";position:absolute;inset-inline:0;inset-block-start:1.18rem;border-top:2px solid var(--step-rail);z-index:0}
+.manual-deploy-panel .deploy-step-list>li[data-step-state=complete]:before{border-color:#7fceb4}
+.manual-deploy-panel .deploy-step-list .publish-step-number{z-index:1;position:relative;background:#203653}
+.manual-deploy-panel .deploy-step-list>li[data-step-state=complete] .publish-step-number{background:#66b99f;color:#071b22}
+.manual-deploy-panel .deploy-step-list>li[data-step-state=failed] .publish-step-number{background:#923e54;color:#fff}
+@media(max-width:620px){#character-dialog{border-radius:0}}
+@media(prefers-reduced-motion:reduce){#character-dialog[open],#character-dialog[open]::backdrop,#trend-context-panel:popover-open{animation:none}.trend-context-tip{transition:none}}

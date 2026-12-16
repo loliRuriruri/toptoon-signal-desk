@@ -946,7 +946,8 @@ function bindEvents() {
     if (event.target === els.dialog) closeDialog();
   });
   els.dialog.addEventListener("close", () => {
-    if (lastTrigger) lastTrigger.focus();
+    if (lastTrigger?.isConnected) lastTrigger.focus();
+    else document.querySelector('.view-tabs [aria-current="page"]')?.focus();
     lastTrigger = null;
     activeDialog = null;
     if (!preserveSelectionOnDialogClose && state.linkedCharacter) {
@@ -990,6 +991,7 @@ function bindEvents() {
       const currentMarket = MARKET_META[state.statsMarket] ? state.statsMarket : "all";
       if (els.sectionTrends) {
         els.sectionTrends.innerHTML = renderTrendSegmentSection(currentMarket);
+        bindTrendContext();
         if (keepFocus) els.sectionTrends.querySelector("[data-trend-segment].is-active")?.focus({preventScroll:true});
         updateSegmentGliders();
         playSegmentPill(els.sectionTrends, priorPill);
@@ -1184,6 +1186,8 @@ function renderDeployStatus(payload) {
     step.dataset.stepState = status;
     if (status === "active") step.setAttribute("aria-current","step");
     else step.removeAttribute("aria-current");
+    const circle=step.querySelector(".publish-step-number");
+    if (circle) circle.textContent=status==="complete"?"✓":status==="failed"?"!":String(index+1);
     const label=step.querySelector(".publish-step-state");
     if (label) label.textContent=statusLabel[status];
   }
@@ -1446,9 +1450,11 @@ function syncControls() {
     }
   });
   els.marketTabs.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.market === state.market));
     button.setAttribute("aria-selected", String(button.dataset.market === state.market));
   });
   els.statsMarketTabs.forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.statsMarket === state.statsMarket));
     button.setAttribute("aria-selected", String(button.dataset.statsMarket === state.statsMarket));
   });
   els.searchInput.value = state.q;
@@ -1819,6 +1825,7 @@ function renderStatsDashboard() {
   const currentMarket = MARKET_META[state.statsMarket] ? state.statsMarket : "all";
   if (els.sectionOverview) els.sectionOverview.innerHTML = renderLiveActivitySection(currentMarket);
   if (els.sectionTrends) els.sectionTrends.innerHTML = renderTrendSegmentSection(currentMarket);
+  bindTrendContext();
   if (els.sectionLaunch) els.sectionLaunch.innerHTML = renderGrowthSinceLaunch();
   bindObservationJourneyMotion();
   if (els.sectionMarkets) els.sectionMarkets.innerHTML = renderMarketsAndMultiSection(currentMarket);
@@ -2031,6 +2038,7 @@ function renderStatsMarketSummary() {
 
   if (els.sectionOverview) els.sectionOverview.innerHTML = renderLiveActivitySection(market);
   if (els.sectionTrends) els.sectionTrends.innerHTML = renderTrendSegmentSection(market);
+  bindTrendContext();
   if (els.sectionMarkets) els.sectionMarkets.innerHTML = renderMarketsAndMultiSection(market);
   if (els.sectionSignals) els.sectionSignals.innerHTML = renderAnalyticalSignalsSection(market);
 
@@ -5514,6 +5522,43 @@ function renderWeeklyComboChart(weekly) {
 }
 
 
+let trendContextBinding;
+function bindTrendContext() {
+  const trigger=document.getElementById("trend-context-trigger");
+  const panel=document.getElementById("trend-context-panel");
+  if (!trigger || !panel || panel.dataset.ready) return;
+  panel.dataset.ready="1";
+  trendContextBinding?.abort();
+  trendContextBinding = new AbortController();
+  const position=()=>{
+    if (!panel.matches(":popover-open")) return;
+    const anchor=trigger.getBoundingClientRect(), gap=8;
+    const left=Math.max(gap,Math.min(window.innerWidth-panel.offsetWidth-gap,anchor.right-panel.offsetWidth));
+    const below=anchor.bottom+gap;
+    const top=below+panel.offsetHeight<=window.innerHeight-gap ? below : Math.max(gap,anchor.top-panel.offsetHeight-gap);
+    panel.style.left=left+"px"; panel.style.top=top+"px";
+  };
+  panel.addEventListener("toggle",()=>{
+    const open=panel.matches(":popover-open");
+    trigger.setAttribute("aria-expanded",String(open));
+    if (open){position();panel.querySelector("[data-trend-context-close]")?.focus({preventScroll:true});}
+    else if (panel.contains(document.activeElement)) trigger.focus({preventScroll:true});
+  });
+  panel.addEventListener("keydown",event=>{
+    if(event.key==="Escape"){event.preventDefault();panel.hidePopover();trigger.focus({preventScroll:true});}
+  });
+  panel.querySelector("[data-trend-context-close]")?.addEventListener("click",()=>{
+    panel.hidePopover();trigger.focus({preventScroll:true});
+  });
+  trigger.addEventListener("keydown",event=>{
+    if(event.key==="Escape" && !panel.matches(":popover-open")) trigger.dataset.tipDismissed="true";
+  });
+  for(const name of ["blur","pointerleave"]) trigger.addEventListener(name,()=>delete trigger.dataset.tipDismissed);
+  window.addEventListener("resize",position,{passive:true,signal:trendContextBinding.signal});
+  window.addEventListener("scroll",position,{passive:true,capture:true,signal:trendContextBinding.signal});
+}
+
+
 function renderTrendSegmentSection(market) {
   const trendPageSize = 8;
   const trendPageLabel = (n, p = 0) => n ? (p * trendPageSize + 1) + "–" + Math.min(n, (p + 1) * trendPageSize) + " / " + n + "행 · " + (p + 1) + " / " + Math.ceil(n / trendPageSize) + "페이지" : "표시할 데이터가 없습니다";
@@ -5784,7 +5829,19 @@ function renderTrendSegmentSection(market) {
         <button type="button" class="segment-btn${currentSeg === "month" ? " is-active" : ""}" aria-pressed="${currentSeg === "month"}" data-trend-segment="month">월간</button>
       </div>
     </div>
-    <p class="section-note">과거 구간은 외부 Worker와 일부 시장별 추정치를 포함합니다. 중간 공백은 0으로 채우지 않으며, 부분 관측끼리의 증감은 성장률로 해석하지 마세요.</p>
+
+    <div class="trend-context-row">
+      <p class="section-note">과거 구간은 외부 Worker와 일부 시장별 추정치를 포함합니다. 중간 공백은 0으로 채우지 않으며, 부분 관측끼리의 증감은 성장률로 해석하지 마세요.</p>
+      <div class="trend-context-anchor">
+        <button type="button" id="trend-context-trigger" class="ghost-button trend-context-trigger" popovertarget="trend-context-panel" aria-expanded="false" aria-controls="trend-context-panel" aria-describedby="trend-context-tip"><span class="frame-icon" aria-hidden="true">i</span> 지표 도움말</button>
+        <span id="trend-context-tip" role="tooltip" class="trend-context-tip">단위, 출처, 비교 조건을 확인합니다.</span>
+      </div>
+    </div>
+    <div id="trend-context-panel" class="trend-context-popover" popover="auto" role="dialog" aria-labelledby="trend-context-title">
+      <div class="trend-context-heading"><strong id="trend-context-title">차트 읽는 법</strong><button type="button" class="ghost-button" data-trend-context-close aria-label="도움말 닫기">닫기</button></div>
+      <ul><li><strong>막대:</strong> 공개 조회 증가량(회)입니다. 공백은 실제 0회와 다릅니다.</li><li><strong>전주 대비(%):</strong> 같은 출처에서 양쪽 7일을 확인하고 전주가 0회보다 클 때만 비교합니다.</li><li>직접 관측, 외부 참고, 초기 추정치를 같은 수치처럼 보지 마세요.</li></ul>
+      <a class="dashboard-inline-link" href="${escapeAttr(dashboardDestination("group-history"))}">과거 관측과 출처 보기</a>
+    </div>
     ${viewHtml}
   `;
 }
@@ -6955,6 +7012,7 @@ function openDialog(characterId, trigger, preferredMarket = null) {
 function bindDialogContent(root) {
   bindImageFallbacks(root);
   bindMotionControls(root);
+  root.querySelector("[data-drawer-return]")?.addEventListener("click",closeDialog);
   root.querySelector("[data-dialog-sync]")?.addEventListener("click", (event) => {
     event.stopPropagation();
     resetDialogToLinkedMarket();
@@ -7102,7 +7160,9 @@ function renderDialogContent(group, selected, dialogState = null) {
   const idDisplay = selected.character_id !== group.id
     ? `${group.id} <small style="font-size:11px;color:var(--muted)">(${MARKET_META[selected.market].short} ID ${selected.character_id})</small>`
     : `${group.id}`;
-  return `<p class="linked-dialog-actions"><a class="dashboard-inline-link" data-link-context="catalog-character" href="${escapeAttr(linkedContextHref("catalog",group.id))}">이 캐릭터를 목록 화면에서 보기</a></p>
+  const originLabel=dialogState?.source==="stats"?"활동 요약":"캐릭터 목록";
+  return `<nav class="detail-breadcrumb" aria-label="현재 위치"><button type="button" class="ghost-button" data-drawer-return>${originLabel}</button><span aria-hidden="true">›</span><span aria-current="page">${escapeHtml(selected.character_name)}</span></nav>
+    <p class="linked-dialog-actions"><a class="dashboard-inline-link" data-link-context="catalog-character" href="${escapeAttr(linkedContextHref("catalog",group.id))}">이 캐릭터를 목록 화면에서 보기</a></p>
     ${renderDialogMarketSwitcher(group, selected, dialogState)}
     <div class="dialog-hero">
       <div class="dialog-image-frame">
