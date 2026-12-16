@@ -1,20 +1,20 @@
 {
   "schema_version": 1,
   "status": "ok",
-  "generated_at": "2026-12-15T12:03:04.133Z",
+  "generated_at": "2026-12-16T05:55:08.533Z",
   "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-  "input_hash": "f713479198015ce3a0fa18289a210d5e886197b8d8b3fca7ca1261047be4b292",
+  "input_hash": "737346af6f00348ae8cd9559a26e5bbb6a7c7ad738291ccf9acdf0ddf27ad644",
   "source_snapshot": {
-    "catalogs": "2026-12-15T11:59:15.006Z",
-    "statistics": "2026-12-15T11:59:24.462Z",
-    "validation": "2026-12-15T11:59:48.186Z",
-    "official_signals": "2026-12-15T11:59:44.554Z"
+    "catalogs": "2026-12-16T05:53:34.455Z",
+    "statistics": "2026-12-16T05:53:43.471Z",
+    "validation": "2026-12-16T05:54:08.272Z",
+    "official_signals": "2026-12-16T05:54:03.950Z"
   },
-  "analysis": "## 핵심 변화\n- **상호 변경 및 지배구조 공시**: 2026-09-10 '엔키AX'로 상호 변경(임시주총 결의) 후, 2026-11-06 엔키홀딩스 대량보유상황 정정공시가 연이어 발생 [근거: SRC-DART-NAME-CHANGE, SRC-DART-HOLDINGS-20261106].\n- **KRX 시장조치 이력**: 2026-08-20 투자경고종목 지정 → 2026-08-21 매매거래정지 예고(40% 급등 기준일 2026-08-20 종가 2,160원) → 2026-08-24 판단일 종가 2,785원으로 정지 미발동(기준가 3,024원 미만) [근거: SRC-KRX-WARNING, SRC-KRX-SUSPENSION-PRENOTICE, market.trading_halt].\n- **최신 주가(참고)**: 2026-12-15 KIS 종가 2,385원(전일비 +3.7%), 시가총액 약 1,176억 원, PER -43.36, PBR 3.61 [근거: market.quote].\n- **AI 챗 트래커 수치(관측값)**: 4개국 합산 누적 채팅 3,137,035건, 조회 2.68억 건(카탈로그 직접 관측). 한국 227만 건, 일본 62만 건, 대만 20만 건, 글로벌 4만 건 [근거: catalogs].\n- **매",
+  "analysis": "## 핵심 변화\n- **상호 변경 및 지배구조 공시**: 2026-09-10 '엔키AX'로 상호 변경(임시주총 결의) 후, 2026-11-06 엔키홀딩스 대량보유상황 정정보고가 연이어 공시됨 [근거: SRC-DART-NAME-CHANGE, SRC-DART-HOLDINGS-20261106].\n- **투자경고·거래정지 이력 해소**: 2026-08-20 투자경고 지정, 08-21 매매거래정지 예고, 08-24 판단일 종가 2,785원으로 40% 기준(3,024원) 미달해 정지 미발동. 09-03 이후 해제 요건 충족 가능 구간 진입 [근거: SRC-KRX-WARNING, SRC-KRX-SUSPENSION-PRENOTICE, market.trading_halt].\n- **최신 주가·시총**: 2026-12-16 기준 종가 2,605원, 시가총액 약 1,284억 원, PER -47.4, PBR 3.94 [근거: market.quote].\n- **AI 챗 트래커 런레이트(가정치)**: 4개국 합산 월 매출 런레이트 약 7.79억 원(한국 3.88억, 일본 3.09억, 대만 0.69억, 글로벌 0.13억). 해외는 한국 세션당 매출(₩2,498)을 임시 적용한 미검증 수치 [근거: revenue_scenario.all_market, validation:overseas-asp].\n- **공시 매출과 트래커 간극**: 2026 상반기 연결 매출 273.7억 원 중 AI 챗 별도 매출 미공시. 반기보고서는 플랫폼 매출만 제시 [근거: filing_snapshot, validation:ai-chat-revenue-tieout].\n- **순이익률 50%는 가정**: 연결 영업이익률과 AI 챗 단위 경제를 분리 불가. 트래커 손익 추정은 검증되지 않음 [근거: validation:profit-margin-basis].\n\n## 데이터 이상 진단\n- **Worker↔카탈로그 채팅 수 불일치(전 시장)**: 한국 6.4%, 일본 9.7%, 글로벌 8.9%, 대만 9.3% 차이. 수집 파이프라인·시점 차이로 누적 합계가 일치하지 않음 [근거: validation:worker-catalog-kr, validation:worker-catalog-jp, validation:worker-catalog-global, validation:worker-catalog-tw].\n- **작품명 필드 미완성**: 527개 레코드 중 526개만 첫 해시태그로 작품명 후보 추출. 정식 작품명 필드 부재 [근거: validation:work-title-completeness].\n- **해외 ASP·유료 지표 미검증**: 일본·대만·글로벌 매출 넛캐스트는 한국 단가(₩2,498/세션) 동일 적용. 국가별 실제 ASP, 결제자 비율, 유료 세션 수 미확인 [근거: validation:overseas-asp, required_caveats].\n- **월 9억 원 비교값 출처 불명**: IR 자료 인용값이나 원문 URL·source_id 미연결. 공식 가이던스로 단정 불가 [근거: validation:ir-benchmark-provenance].\n- **AI 챗 별도 공시 없음**: 반기·분기보고서에서 AI 챗 매출·유료 이용자·ASP 분리 공시 부재. 트래커 넛캐스트를 공시 매출로 치환 불가 [근거: validation:ai-chat-revenue-tieout].\n\n## 사업·주가 해석\n- **트래픽·매출 디커플링 위험**: 한국 일간 채팅 델타 3~7천 건 수준에서 월 3.9억 원 런레이트 산출. 해외 합산 3.9억 원은 한국 단가 가정이므로 실매출과 괴리 클 수 있음 [근거: revenue_scenario.latest, revenue_scenario.assumption_note].\n- **현금·차입 구조**: 2026-06-30 기준 현금성자산 2,133억 원, 단기차입 1,160억 원. 영업현금흐름 반기 791억 원으로 유동성 여유 있으나 AI 챗 투자비·마케팅비 분리 미공시 [근거: filing_snapshot].\n- **일본 매출 비중 공시 vs 트래커**: 반기보고서 일본 매출 67.7억 원(연결 24.7%). 트래커 일본 런레이트 월 3.1억 원(연환산 37억 원)은 공시 연간 추이와 방향성 차이 가능성 [근거: filing_snapshot.japan_revenue, revenue_scenario.all_market.per_site.jp].\n- **주가 트리거**: 투자경고 해제 요건(5일/15일 기준가) 충족 여부, 차기 분기보고서에서 AI 챗 별도 지표 공개 여부가 단기 수급 변수 [근거: market.warning_release, thesis_state.next_proof_point].\n\n## 반대 신호\n- **공시 매출 내 AI 챗 비중 불명**: 연결 매출 273.7억 원 중 플랫폼·광고·기타 혼재. AI 챗 기여도 0~100% 구간 전체 가능 [근거: filing_snapshot.ai_chat_revenue_disclosed_separately].\n- **해외 수익화 검증 부재**: 일본·대만·글로벌 유료 전환율·ASP·결제 인프라 미공개. 트래커 매출 50% 해외 비중은 가정치일 뿐 [근거: validation:overseas-asp, revenue_scenario.overseas_contribution_pct].\n- **순이익률 50% 근거 없음**: API 비용, IP 정산, 마케팅비, 인건비 반영 전 수치. 연결 영업이익률 13.1%와 괴리 큼 [근거: validation:profit-margin-basis, filing_snapshot.operating_profit].\n- **투자경고·거래정지 이력 잔존**: 해제 요건 충족 전까진 지정 유지. 15일 고가(2,402.75원) 상회 시 해제 지연 가능 [근거: market.warning_release.fifteen_day_limit_raw].\n- **지배주주 지분 변동 공시 반복**: 2026-09-03, 11-06 대량보유·임원보고 정정 공시 다수. 오버행·지배구조 변경 가능성 상존 [근거: disclosures.rows].\n\n## 다음 확인사항\n1. **차기 분기보고서(2026.12 말 기준)에서 AI 챗 별도 매출·유료 이용자(MAU/DAU)·국가별 ASP·세션당 매출 공개 여부** [근거: thesis_state.next_proof_point, validation:ai-chat-revenue-tieout].\n2. **해외 결제 단가 실측**: 일본·대만·글로벌 스토어 매출·결제자 수·환율 적용 실적 확인(앱스토어/구글플레이 정산 리포트 또는 회사 IR) [근거: validation:overseas-asp].\n3. **투자경고 해제 공시 모니터링**: 5일/15일 기준가 충족일 및 KRX 해제 공시 확인 [근거: market.warning_release].\n4. **Worker-카탈로그 정합성 리포트**: 수집 파이프라인 동기화 시점·중복 제거 로직·누적 카운터 리셋 여부 기술 문서 확보 [근거: validation:worker-catalog-kr, validation:worker-catalog-jp].\n5. **월 9억 원 비교값 원문 확보**: IR 자료·컨퍼런스콜 녹취·공시 첨부파일 중 출처 특정 [근거: validation:ir-benchmark-provenance].\n6. **AI 챗 원가 구조 분해**: API 호출비·모델 추론비·캐릭터 IP 정산비·마케팅비 별도 공시 또는",
   "usage": {
-    "prompt_tokens": 4708,
-    "completion_tokens": 291,
-    "total_tokens": 4999
+    "prompt_tokens": 7244,
+    "completion_tokens": 2000,
+    "total_tokens": 9244
   },
   "disclosure": "공개 자료만 전달한 LLM 보조 해석이며 원자료·규칙 검증을 대체하지 않습니다."
 }
