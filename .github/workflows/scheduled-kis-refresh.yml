@@ -24,7 +24,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-publisher:
+    name: Detect active publisher from production main
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source_mode: ${{ steps.source.outputs.source_mode }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Require production main
+        env:
+          TRIGGER_REF: ${{ github.ref }}
+        run: |
+          if [ "$TRIGGER_REF" != "refs/heads/main" ]; then
+            echo "::error::Only main may run the production publisher."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 1
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Select publisher after checkout
+        id: source
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "${remote%%[[:space:]]*}" != "$sha" ]; then
+            echo "::error::main advanced during publisher detection; retry from main."
+            exit 1
+          fi
+          if git cat-file -e "$sha:mirror-source/manifest.json"; then
+            mode=mirror
+          else
+            mode=legacy
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "source_mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Production publisher mode: $mode ($sha)"
+
   refresh-kis:
+    needs: detect-publisher
+    if: needs.detect-publisher.outputs.source_mode == 'legacy'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,9 +87,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: refs/heads/main
+          ref: ${{ needs.detect-publisher.outputs.sha }}
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Require a pinned marker-free legacy source
+        env:
+          BASE_SHA: ${{ needs.detect-publisher.outputs.sha }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "$(git rev-parse HEAD)" != "$BASE_SHA" ] || [ "${remote%%[[:space:]]*}" != "$BASE_SHA" ]; then
+            echo "::error::Production main advanced; refusing to collect or publish."
+            exit 1
+          fi
+          if git cat-file -e "$BASE_SHA:mirror-source/manifest.json"; then
+            echo "::error::Local mirror mode is active; refusing legacy publishing."
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4

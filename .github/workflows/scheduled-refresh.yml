@@ -16,7 +16,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  detect-publisher:
+    name: Detect active publisher from production main
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source_mode: ${{ steps.source.outputs.source_mode }}
+      sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Require production main
+        env:
+          TRIGGER_REF: ${{ github.ref }}
+        run: |
+          if [ "$TRIGGER_REF" != "refs/heads/main" ]; then
+            echo "::error::Only main may run the production publisher."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 1
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Select publisher after checkout
+        id: source
+        run: |
+          set -euo pipefail
+          sha="$(git rev-parse HEAD)"
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "${remote%%[[:space:]]*}" != "$sha" ]; then
+            echo "::error::main advanced during publisher detection; retry from main."
+            exit 1
+          fi
+          if git cat-file -e "$sha:mirror-source/manifest.json"; then
+            mode=mirror
+          else
+            mode=legacy
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "source_mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Production publisher mode: $mode ($sha)"
+
   refresh-and-deploy:
+    needs: detect-publisher
+    if: needs.detect-publisher.outputs.source_mode == 'legacy'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -32,9 +79,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: refs/heads/main
+          ref: ${{ needs.detect-publisher.outputs.sha }}
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Require a pinned marker-free legacy source
+        env:
+          BASE_SHA: ${{ needs.detect-publisher.outputs.sha }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "$(git rev-parse HEAD)" != "$BASE_SHA" ] || [ "${remote%%[[:space:]]*}" != "$BASE_SHA" ]; then
+            echo "::error::Production main advanced; refusing to collect or publish."
+            exit 1
+          fi
+          if git cat-file -e "$BASE_SHA:mirror-source/manifest.json"; then
+            echo "::error::Local mirror mode is active; refusing legacy publishing."
+            exit 1
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -149,3 +211,72 @@ jobs:
               echo "- Upload succeeded, but live production was not verified. No repository update was attempted."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-local-mirror:
+    needs: detect-publisher
+    if: needs.detect-publisher.outputs.source_mode == 'mirror' && github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout pinned production main
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.detect-publisher.outputs.sha }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Require the dispatched main commit and its tracked manifest
+        env:
+          BASE_SHA: ${{ needs.detect-publisher.outputs.sha }}
+          DISPATCH_SHA: ${{ github.sha }}
+          TRIGGER_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "$TRIGGER_REF" != "refs/heads/main" ] || [ "$DISPATCH_SHA" != "$BASE_SHA" ] ||
+             [ "$(git rev-parse HEAD)" != "$BASE_SHA" ] || [ "${remote%%[[:space:]]*}" != "$BASE_SHA" ]; then
+            echo "::error::Pinned main is no longer the dispatched production commit; dispatch again."
+            exit 1
+          fi
+          if [ "$(git cat-file -t "$BASE_SHA:mirror-source/manifest.json")" != blob ] ||
+             [ ! -f mirror-source/manifest.json ] || [ -L mirror-source/manifest.json ]; then
+            echo "::error::Missing tracked regular mirror manifest."
+            exit 1
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build verified local mirror without external refresh
+        run: node scripts/build-local-mirror.mjs --build
+
+      - name: 7. Deploy Public Distribution to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          BASE_SHA: ${{ needs.detect-publisher.outputs.sha }}
+        run: |
+          set -euo pipefail
+          remote="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [ "$(git rev-parse HEAD)" != "$BASE_SHA" ] || [ "${remote%%[[:space:]]*}" != "$BASE_SHA" ] ||
+             ! git cat-file -e "$BASE_SHA:mirror-source/manifest.json" ||
+             ! git diff --quiet HEAD -- mirror-source; then
+            echo "::error::Production main or tracked mirror source changed during build; refusing to deploy."
+            exit 1
+          fi
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error::Cloudflare deployment credentials are not configured."
+            exit 1
+          fi
+          npx --yes wrangler@4.127.0 pages deploy dist-public \
+            --project-name=toptoon-signal-desk \
+            --branch=main \
+            --commit-hash="$BASE_SHA" \
+            --commit-message="$(git log -1 --pretty=%s)"
+
+      - name: Verify public Pages payload and HTML
+        run: node scripts/build-local-mirror.mjs --verify-live
