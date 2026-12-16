@@ -10790,3 +10790,20 @@ form.tracker-finder {
  #stats-view .scope-market-tabs button{min-block-size:44px}
  #stats-view > .dashboard-group-nav{flex-wrap:wrap;overflow:visible}
 }
+
+/* Evidence first: shared report flow, hypotheses, then local diagnostics. */
+#validation-view .validation-intro,
+#validation-view #validation-dashboard,
+#validation-view #investment-interpretation,
+#validation-view .investment-diagnostics,
+#validation-view #validation-detail{min-inline-size:0;grid-template-columns:minmax(0,1fr)}
+#validation-view .investment-fact-quote{display:flex;align-items:stretch;flex-wrap:wrap;gap:.65rem;min-inline-size:0}
+#validation-view .investment-fact-quote>div{display:grid;gap:.22rem;flex:1 1 14rem;min-inline-size:0;padding:.65rem .8rem;border:1px solid #354d68;border-radius:.55rem;background:#111e30;overflow-wrap:anywhere}
+#validation-view .investment-fact-quote strong{font-size:clamp(1.12rem,2vw,1.45rem);font-variant-numeric:tabular-nums}
+#validation-view .investment-fact-quote small{color:#b0c4df}
+#validation-view .investment-diagnostics{margin-block-start:1.4rem}
+#validation-view .investment-nav{flex-wrap:wrap}
+#validation-view .investment-nav a:focus-visible{outline:2px solid #b5deff;outline-offset:2px}
+#validation-view .investment-local-kpis{min-inline-size:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))}
+#validation-view :is(.validation-table-wrap,.source-ledger,.decision-path){min-inline-size:0;max-inline-size:100%}
+@media(max-width:620px){#validation-view .investment-fact-quote>div{flex-basis:100%}}

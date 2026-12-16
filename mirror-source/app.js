@@ -350,7 +350,7 @@ function bindElements() {
     document.documentElement.classList.add("public-read-only");
     document.querySelector('[data-view="settings"]')?.remove();
     document.querySelector("#settings-view")?.remove();
-    document.querySelector("#run-ai-analysis")?.closest(".ai-analysis-panel")?.remove();
+    document.getElementById("group-investment-diagnostics")?.remove();
     const liveLabel = document.querySelector(".live-indicator");
     if (liveLabel) liveLabel.innerHTML = "<i></i> 공개 스냅샷";
   }
@@ -380,6 +380,15 @@ function bindElements() {
   els.validationKpiGrid = document.querySelector("#validation-kpi-grid");
   els.validationDashboard = document.querySelector("#validation-dashboard");
   els.validationDetail = document.querySelector("#validation-detail");
+  els.investmentInterpretation = document.querySelector("#investment-interpretation");
+  els.investmentScheduledDiagnosis = document.querySelector("#investment-scheduled-diagnosis");
+  if (!PUBLIC_READ_ONLY) {
+    const diagnostics = document.createElement("a");
+    diagnostics.dataset.dashboardSection = "group-investment-diagnostics";
+    diagnostics.textContent = "검증·진단 (로컬)";
+    diagnostics.href = dashboardDestination("group-investment-diagnostics");
+    document.querySelector(".investment-nav")?.append(diagnostics);
+  }
   els.activeMarketLabel = document.querySelector("#active-market-label");
   els.catalogKpiGrid = document.querySelector("#catalog-kpi-grid");
   els.catalogFreshness = document.querySelector("#catalog-freshness");
@@ -1430,7 +1439,8 @@ const DASHBOARD_SECTION_VIEW = Object.freeze({
   "group-activity":"stats", "group-character-ip":"stats", "group-history":"stats",
   "section-overview":"stats", "section-trends":"stats", "section-launch":"stats",
   "section-markets":"stats", "section-signals":"stats", "section-multi-history":"stats", "section-cohort-ip":"stats", "showcase-banners":"stats", "showcase-ranking":"stats",
-  "validation-title":"validation", "section-revenue":"validation", "group-investment-scenarios":"validation"
+  "validation-title":"validation", "section-revenue":"validation", "group-investment-scenarios":"validation",
+  ...(!PUBLIC_READ_ONLY ? {"group-investment-diagnostics":"validation"} : {})
 });
 const DASHBOARD_SECTION_GROUP = Object.freeze({
   "section-overview":"group-activity", "section-trends":"group-activity",
@@ -2070,7 +2080,9 @@ function renderValidationDashboard() {
     els.validationCaveat.textContent = "node scripts/crosscheck.mjs --live --write 실행 후 다시 여세요.";
     els.validationKpiGrid.innerHTML = "";
     els.validationDashboard.innerHTML = "";
-    els.validationDetail.innerHTML = "";
+    if (els.validationDetail) els.validationDetail.innerHTML = "";
+    if (els.investmentInterpretation) els.investmentInterpretation.innerHTML = "";
+    if (els.investmentScheduledDiagnosis) els.investmentScheduledDiagnosis.innerHTML = "";
     return;
   }
 
@@ -2088,33 +2100,39 @@ function renderValidationDashboard() {
   }[validationData.overall_status] || validationData.overall_status;
 
   const latestRefreshAt = officialSignalsData?.generated_at || validationData.generated_at;
-  els.validationCapturedAt.textContent = `${formatDateTime(latestRefreshAt)} 최종 자동 갱신`;
+  els.validationCapturedAt.textContent = `자료 스냅샷 · ${formatDateTime(latestRefreshAt)}`;
   els.validationCaveat.textContent =
-    "주가·캐릭터 수치는 자동 갱신하고, 재무실적·지분은 새 공시가 나올 때만 바뀝니다. 관측 채팅은 결제나 매출과 동일하지 않습니다.";
-  els.validationKpiGrid.innerHTML = renderDecisionKpis(summary, statusLabel, thesis, marketView);
+    "공시 원문과 마지막으로 확인한 주가를 먼저 보여줍니다. 시세 조회 시각과 공시 기준일은 서로 다를 수 있습니다.";
+  els.validationKpiGrid.innerHTML = renderObservedInvestmentQuote(buildCurrentMarketView(investor, {allowSimulation:false}));
 
   els.validationDashboard.innerHTML = [
-    renderSyncPipelineStepper(),
-    renderDecisionPath(thesis),
-    renderFreshnessStrip(validationData, investor, marketView),
     renderLatestDisclosures(),
     renderFilingReconciliation(filing, derived),
+    renderSourceLedger(investor.sources || [])
+  ].join("");
+
+  if (els.investmentInterpretation) els.investmentInterpretation.innerHTML = [
+    renderDecisionPath(thesis),
     renderStrategicCrosscheck(),
     renderMarketRisk(investor, marketView),
     renderP4BacktestSection(investor),
     renderP5ValuationThesisSection(investor, marketView),
     renderPeerComparison(marketView),
-    renderPeerNewsSection(marketView),
-    renderCatalogCrosscheck(validationData.catalogs || {}),
-    renderScheduledAiDiagnosis()
+    renderPeerNewsSection(marketView)
   ].join("");
 
-  els.validationDetail.innerHTML = [
-    renderValidationChecks(validationData.checks || []),
-    renderSourceLedger(investor.sources || [])
-  ].join("");
+  if (!PUBLIC_READ_ONLY && els.validationDetail) {
+    els.validationDetail.innerHTML = [
+      renderValidationChecks(validationData.checks || []),
+      renderFreshnessStrip(validationData, investor, marketView),
+      renderCatalogCrosscheck(validationData.catalogs || {}),
+      renderSyncPipelineStepper(),
+      `<div class="stats-grid investment-local-kpis">${renderDecisionKpis(summary, statusLabel, thesis, marketView)}</div>`
+    ].join("");
+    if (els.investmentScheduledDiagnosis) els.investmentScheduledDiagnosis.innerHTML = renderScheduledAiDiagnosis();
+  }
 
-  if (els.aiAnalysisOutput && !els.aiAnalysisOutput.textContent.trim()) {
+  if (!PUBLIC_READ_ONLY && els.aiAnalysisOutput && !els.aiAnalysisOutput.textContent.trim()) {
     els.aiAnalysisOutput.textContent = buildPresetAiAnalysisReport();
     els.aiAnalysisOutput.hidden = false;
     if (els.aiAnalysisStatus) {
@@ -2214,6 +2232,20 @@ function renderStrategicCrosscheck() {
   `;
 }
 
+function renderObservedInvestmentQuote(view) {
+  const knownPrice=Number.isFinite(view.basePrice) && view.basePrice > 0;
+  const knownShares=Number.isFinite(view.shares) && view.shares > 0;
+  return `<section class="investment-fact-quote" id="investment-fact-quote" aria-label="엔키AX 최근 확인 주가와 출처">
+    <div><span>엔키AX · 134580 · 최근 확인 주가</span>
+      <strong>${knownPrice ? `${formatNumber(view.basePrice)}원` : "미확인"}</strong>
+      <small>${knownPrice ? `${escapeHtml(view.sourceLabel)} · ${formatDateTime(view.refreshedAt)}` : "확인 가능한 시세가 없습니다."}</small>
+    </div>
+    <div><span>시가총액 환산</span><strong>${knownPrice && knownShares ? formatWonBig(view.basePrice*view.shares) : "미확인"}</strong>
+      <small>${knownPrice && knownShares ? `최근 확인 주가 × ${formatNumber(view.shares)}주` : "시세와 주식수 자료가 모두 필요합니다."}</small>
+    </div>
+  </section>`;
+}
+
 function renderDecisionKpis(summary, statusLabel, thesis, marketView) {
   const warnings = Number(summary.warn || 0);
   const blocks = Number(summary.block || 0);
@@ -2282,13 +2314,14 @@ function renderLatestDisclosures() {
   `;
 }
 
-function buildCurrentMarketView(investor) {
+function buildCurrentMarketView(investor, {allowSimulation=true} = {}) {
   const market = investor.market_snapshot || {};
   const kis = officialSignalsData?.providers?.kis || {};
   const quote = kis.quote || {};
   const hasCurrentQuote = ["ok", "cached"].includes(kis.status) && Number(quote.price || 0) > 0;
   const basePrice = hasCurrentQuote ? Number(quote.price) : Number(market.close || 0);
-  const price = state.simulatedPrice != null ? Number(state.simulatedPrice) : basePrice;
+  const simulatedValue = allowSimulation ? state.simulatedPrice : null;
+  const price = simulatedValue != null ? Number(simulatedValue) : basePrice;
   const previousClose = hasCurrentQuote ? Number(quote.previous_close || 0) || (basePrice - Number(quote.change || 0)) : Number(market.reference_close || 0);
   const reportedShares = Number(market.shares_outstanding || 0);
   const liveShares = Number(quote.shares_outstanding || 0);
@@ -2300,7 +2333,7 @@ function buildCurrentMarketView(investor) {
   return {
     price,
     basePrice,
-    isSimulated: state.simulatedPrice != null && state.simulatedPrice !== basePrice,
+    isSimulated: simulatedValue != null && simulatedValue !== basePrice,
     previousClose,
     open: hasCurrentQuote ? Number(quote.open || 0) || null : null,
     high: hasCurrentQuote ? Number(quote.high || 0) || null : null,
@@ -2312,7 +2345,7 @@ function buildCurrentMarketView(investor) {
     marketCap: price * shares,
     fromReferencePct: referenceClose ? ((price / referenceClose) - 1) * 100 : 0,
     refreshedAt: hasCurrentQuote ? (kis.observed_at || officialSignalsData?.generated_at) : market.as_of,
-    sourceLabel: state.simulatedPrice != null && state.simulatedPrice !== basePrice
+    sourceLabel: simulatedValue != null && simulatedValue !== basePrice
       ? "실시간 시뮬레이션 계산"
       : (hasCurrentQuote ? `KIS ${kis.status === "cached" ? "이전 정상값" : "최근 조회"}` : "2차 종가"),
     isCurrent: hasCurrentQuote,
