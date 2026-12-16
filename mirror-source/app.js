@@ -2108,7 +2108,7 @@ function renderValidationDashboard() {
   els.validationDashboard.innerHTML = [
     renderLatestDisclosures(),
     renderFilingReconciliation(filing, derived),
-    renderSourceLedger(investor.sources || [])
+    renderSourceLedger((investor.sources || []).filter(source => source.tier === "A"), "공식 원문·출처")
   ].join("");
 
   if (els.investmentInterpretation) els.investmentInterpretation.innerHTML = [
@@ -2126,6 +2126,7 @@ function renderValidationDashboard() {
       renderValidationChecks(validationData.checks || []),
       renderFreshnessStrip(validationData, investor, marketView),
       renderCatalogCrosscheck(validationData.catalogs || {}),
+      renderSourceLedger((investor.sources || []).filter(source => source.tier !== "A"), "검증에 사용한 보조 출처"),
       renderSyncPipelineStepper(),
       `<div class="stats-grid investment-local-kpis">${renderDecisionKpis(summary, statusLabel, thesis, marketView)}</div>`
     ].join("");
@@ -2529,6 +2530,7 @@ function renderFilingReconciliation(filing, derived) {
         </div>
         <span class="evidence-badge tier-a">공식 공시 · Tier A</span>
       </div>
+      ${PUBLIC_READ_ONLY ? `<p class="stat-help">공개 화면에 일부 세부값은 표시되지 않습니다. 표의 ‘-’를 0원으로 해석하지 마세요.</p>` : ""}
       <div class="stats-grid mini-grid">
         ${renderStatCards([
           ["9M 연결 매출", formatWonBig(filing.revenue), `3Q 단독 ${formatWonBig(q3.revenue)}`],
@@ -2787,7 +2789,7 @@ function renderTopcoMarketRisk(investor, marketView, dynamicAlerts, market, owne
 
     <div class="stats-grid mini-grid">
       ${renderStatCards([
-        ["최근 확인 주가", `${formatNumber(marketView.price)}원`, `${marketView.sourceLabel} · ${formatDateTime(marketView.refreshedAt)}`],
+        [marketView.isSimulated ? "가정 주가" : "최근 확인 주가", `${formatNumber(marketView.price)}원`, `${marketView.sourceLabel} · ${formatDateTime(marketView.refreshedAt)}`],
         ["전일 종가 대비", marketView.changePct == null ? "-" : `${marketView.changePct >= 0 ? "+" : ""}${marketView.changePct.toFixed(2)}%`, marketView.change == null ? "정규장 종가 기준" : `전일 ${formatNumber(marketView.previousClose)}원 → 현재 ${formatNumber(marketView.price)}원 · ${marketView.change >= 0 ? "+" : ""}${formatNumber(marketView.change)}원`],
         ["시가총액 / 7/31 이후", `${formatWonBig(marketView.marketCap)} · ${marketView.fromReferencePct >= 0 ? "+" : ""}${marketView.fromReferencePct.toFixed(1)}%`, `${formatNumber(market.reference_close)}원 기준 · 상장주식 ${formatNumber(topcoShares)}주`],
         ["최대주주 측", `${Number(ownership?.controller_and_related_pct || 65.18).toFixed(2)}%`, `엔키홀딩스 외 특수관계인 (${ownership?.as_of || "2026-11-06"} 공시 · 단독 ${Number(ownership?.holder_only_pct || 62.59).toFixed(2)}%)`],
@@ -3264,23 +3266,33 @@ function renderRequiredCaveats(caveats, thesis) {
   `;
 }
 
-function renderSourceLedger(sources) {
+function safeInvestmentSourceUrl(value) {
+  if (typeof value !== "string") return "";
+  try {
+    const url = new URL(value);
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password ? value : "";
+  } catch { return ""; }
+}
+
+function renderSourceLedger(sources, title="출처·신뢰등급") {
+  if (!sources.length) return "";
   return `
     <section class="panel stats-panel validation-panel">
       <div class="panel-heading compact-heading">
         <div>
           <p class="section-kicker">Source ledger</p>
-          <h2>출처·신뢰등급</h2>
+          <h2>${escapeHtml(title)}</h2>
         </div>
       </div>
       <div class="source-ledger">
-        ${sources.map((source) => `
-          <a href="${escapeAttr(source.url)}" target="_blank" rel="noopener noreferrer">
-            <span class="evidence-badge tier-${escapeAttr(String(source.tier || "c").toLowerCase())}">${escapeHtml(source.tier)} · ${escapeHtml(source.type)}</span>
+        ${sources.map(source => {
+          const href = safeInvestmentSourceUrl(source.url);
+          const label = `<span class="evidence-badge tier-${escapeAttr(String(source.tier || "c").toLowerCase())}">${escapeHtml(source.tier)} · ${escapeHtml(source.type)}</span>
             <strong>${escapeHtml(source.label)}</strong>
-            <small>${escapeHtml(source.as_of || "")}</small>
-          </a>
-        `).join("")}
+            <small>${escapeHtml(source.as_of || "")}</small>`;
+          return href ? `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+            : `<div class="investment-source-reference">${label}<small>원문 링크 없음</small></div>`;
+        }).join("")}
       </div>
     </section>
   `;
