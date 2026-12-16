@@ -5459,8 +5459,8 @@ function renderWeeklyComboChart(weekly) {
     const rate=compares?Number((((w.views/p.views)-1)*100).toFixed(1)):null;
     return {n,i,w,views:valid?w.views:null,rate,reason:weeklyViewGapReason(w,p,valid,rate)};
   });
-  const width = Math.max(760, weekKeys.length * 46 + 116), height=301;
-  const left=62, right=width-58, top=29, bottom=232, slot=(right-left)/weekKeys.length;
+  const width = Math.max(760, weekKeys.length * 48 + 116), height=316;
+  const left=62, right=width-58, top=36, bottom=244, slot=(right-left)/weekKeys.length;
   const maxCount = Math.max(...points.map(p=>p.views??0), 1);
   const step = 10 ** Math.floor(Math.log10(maxCount/4));
   const maxViews = Math.ceil(maxCount/(step*4))*(step*4);
@@ -5480,13 +5480,14 @@ function renderWeeklyComboChart(weekly) {
     const partial=views!=null && w.viewDays<7;
     const lab= "W"+n+" · "+(w?.label?w.label+" · ":"")+(views==null?"관측 없음":formatNumber(views)+"회 · "+src+" · "+w.viewDays+"/7일")+
       (rate==null?" · 전주 비교 불가: "+reason:" · 전주 대비 "+weeklyChangeText(views,lookup.get(n-1)?.views));
-    const barW = Math.min(25,slot*.68);
+    const barW = Math.min(32,slot*.73);
     const graphic=views==null
       ? `<text class="combo-no-mark" data-combo-missing="true" x="${coord}" y="${bottom-8}" text-anchor="middle">—</text>`
       : views===0
         ? `<path class="combo-observed-zero" data-combo-zero="true" d="M${coord-6} ${bottom-1}h12"/>`
         : `<rect class="combo-bar${partial?" is-partial":""}${w.viewSource==="history"?" is-reference":w.viewSource==="mixed"?" is-mixed":""}" x="${coord-barW/2}" y="${viewY(views)}" width="${barW}" height="${bottom-viewY(views)}" rx="3" style="--combo-delay:${Math.min(i,10)*18}ms"/>`;
     return `<g tabindex="0" role="img" aria-label="${escapeAttr(lab)}"><title>${escapeHtml(lab)}</title><rect class="combo-focus" x="${coord-slot/2+2}" y="${top}" width="${slot-4}" height="${bottom-top+51}" rx="4"/>${graphic}
+      ${views > 0 ? `<text class="combo-total-label" x="${coord}" y="${Math.max(22,viewY(views)-7)}" text-anchor="middle">${formatCompact(views)}</text>` : ""}
       <text class="combo-week-label" x="${coord}" y="${bottom+18}" text-anchor="middle">W${n}</text>
       <text class="combo-date-label" x="${coord}" y="${bottom+34}" text-anchor="middle">${views==null?"":partial?w.viewDays+"/7일":escapeHtml(w.label?.slice(0,5)||"")}</text>
       ${reason ? `<text class="combo-gap-label${views==null?" is-missing":""}" data-combo-reason="true" data-gap-week="W${n}" x="${coord}" y="${bottom+49}" text-anchor="middle">${reason}</text>` : ""}</g>`;
@@ -5601,10 +5602,10 @@ function renderTrendSegmentSection(market) {
   if (currentSeg === "week") {
     viewHtml = `
       <div class="trend-view-container">
-        <div class="chart-card">
+        <div class="chart-card editorial-weekly-card">
           <div class="chart-heading">
             <div>
-              <h3>${escapeHtml(meta.label)} 주간 공개 조회 추이</h3>
+              <p class="section-kicker">WEEKLY VIEW ACTIVITY</p><h3>${escapeHtml(meta.label)} 주간 공개 조회 추이</h3>
               <p class="stat-help">막대는 공개 조회 증가량입니다. 비교가 성립하는 주에만 전주 대비를 선과 점으로 표시합니다.</p>
             </div>
             <span class="sample-badge">관측·참고 자료 ${weekly.length}주 (${weekly[0]?.week || "W28"} ~ ${weekly[weekly.length - 1]?.week || "W47"})</span>
@@ -6016,6 +6017,11 @@ function renderMarketsAndMultiSection(market) {
   };
 
   const maxTotal = Math.max(...countryWeeklyData.map((w) => w.total), 1);
+  const marketByWeek = new Map(countryWeeklyData.filter(w=>/^W\d+$/.test(w.week)).map(w=>[Number(w.week.slice(1)),w]));
+  const marketWeekKeys = [...marketByWeek.keys()].sort((a,b)=>a-b);
+  const chartMarketWeeks = Array.from({length:marketWeekKeys.at(-1)-marketWeekKeys[0]+1},(_,i)=>{
+    const index=marketWeekKeys[0]+i;return marketByWeek.get(index)||{week:"W"+index,missing:true};
+  });
 
   return `
     <p class="stat-help deep-market-evidence">시장별 일부 과거 값에는 추정치가 포함됩니다.</p>
@@ -6057,8 +6063,8 @@ function renderMarketsAndMultiSection(market) {
     <div class="chart-card country-trend-chart-card" style="margin-top:14px;">
       <div class="chart-heading">
         <div>
-          <h3>국가별 ${currentMode === "absolute" ? "주간 대화 활동 추이 (Weekly Activity by Market)" : "주간 점유율 비중 추이 (100% Stacked Share)"}</h3>
-          <p class="stat-help">${currentMode === "absolute" ? `최근 ${countryWeeklyData.length}주간 4개국별 활동량(Views Delta)의 주간 누적 기여 규모` : `최근 ${countryWeeklyData.length}주간 해외 시장(JP·TW·Global) 확장 및 점유율 추이 (최신 해외 ${overseasPct}%)`}</p>
+          <h3>시장별 ${currentMode === "absolute" ? "주간 공개 조회 증가" : "주간 공개 조회 구성비"}</h3>
+          <p class="stat-help">${currentMode === "absolute" ? `관측된 ${countryWeeklyData.length}개 주차의 조회 증가량 · 막대의 높이는 합계, 색은 시장별 기여` : `최근 ${countryWeeklyData.length}주간 해외 시장(JP·TW·Global) 확장 및 점유율 추이 (최신 해외 ${overseasPct}%)`}</p>
         </div>
         <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
           <span class="sample-badge">최근 ${countryWeeklyData.length}주 (${countryWeeklyData[0]?.week || "W30"} ~ ${countryWeeklyData[countryWeeklyData.length - 1]?.week || "W47"})</span>
@@ -6071,9 +6077,10 @@ function renderMarketsAndMultiSection(market) {
         </div>
       </div>
 
-      <div class="country-bar-chart column-chart-scroll" data-chart-scroll-id="country-trend-chart">
-        ${countryWeeklyData.map((w, idx) => {
-          const isLatest = idx === countryWeeklyData.length - 1;
+      <div class="country-bar-chart column-chart-scroll" data-chart-scroll-id="country-trend-chart" tabindex="0" role="region" aria-label="주차별 시장 공개 조회 차트, 가로로 이동 가능">
+        ${chartMarketWeeks.map((w, idx) => {
+          if(w.missing) return `<div class="country-bar-col editorial-gap" data-market-gap="${w.week}" tabindex="0" aria-label="${w.week} 관측 없음"><div class="editorial-market-plot"><span class="editorial-market-status">—</span></div><strong class="weekly-label">${w.week}</strong><small class="weekly-period">관측 없음</small></div>`;
+          const isLatest = idx === chartMarketWeeks.length - 1;
           const overseasVal = w.jp + w.tw + w.global;
           const overseasW = ((overseasVal / Math.max(w.total, 1)) * 100).toFixed(1);
 
@@ -6081,15 +6088,15 @@ function renderMarketsAndMultiSection(market) {
           let badgeHtml = "";
 
           if (currentMode === "absolute") {
-            const heightPct = Math.max(10, Math.round((w.total / maxTotal) * 100));
+            const heightPct = Math.max(0, (w.total / maxTotal) * 100);
             const krHeight = ((w.kr / Math.max(w.total, 1)) * 100).toFixed(1);
             const jpHeight = ((w.jp / Math.max(w.total, 1)) * 100).toFixed(1);
             const twHeight = ((w.tw / Math.max(w.total, 1)) * 100).toFixed(1);
             const globalHeight = ((w.global / Math.max(w.total, 1)) * 100).toFixed(1);
 
-            badgeHtml = `<span class="weekly-wow-badge is-up">+${formatCompact(w.total)}</span>`;
+            badgeHtml = `<span class="weekly-wow-badge editorial-total-badge" style="--ed-top:calc((var(--ed-plot-size) - 1.45rem) * ${heightPct / 100} + .14rem)">${formatCompact(w.total)}</span>`;
             barHtml = `
-              <div class="country-stacked-track" style="height:${heightPct}%">
+              <div class="country-stacked-track" style="--ed-fraction:${heightPct / 100}">
                 <span class="country-stacked-seg seg-kr" style="height:${krHeight}%" title="${escapeAttr(`한국: ${formatNumber(w.kr)} (${krHeight}%)`)}"></span>
                 <span class="country-stacked-seg seg-jp" style="height:${jpHeight}%" title="${escapeAttr(`일본: ${formatNumber(w.jp)} (${jpHeight}%)`)}"></span>
                 <span class="country-stacked-seg seg-tw" style="height:${twHeight}%" title="${escapeAttr(`대만: ${formatNumber(w.tw)} (${twHeight}%)`)}"></span>
@@ -6114,11 +6121,10 @@ function renderMarketsAndMultiSection(market) {
           }
 
           return `
-            <div class="country-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-              ${badgeHtml}
-              ${barHtml}
+            <div class="country-bar-col${isLatest ? " is-latest" : ""}" data-market-week="${escapeAttr(w.week)}" style="--stagger-idx: ${idx};" tabindex="0" aria-label="${escapeAttr(w.week+" · "+formatNumber(w.total)+"회 · 한국 "+formatNumber(w.kr)+" · 일본 "+formatNumber(w.jp)+" · 대만 "+formatNumber(w.tw)+" · 글로벌 "+formatNumber(w.global))}">
+              <div class="editorial-market-plot">${w.total>0 || currentMode==="absolute" ? barHtml+badgeHtml : '<span class="editorial-market-status">산출 불가</span>'}</div>
               <strong class="weekly-label">${escapeHtml(w.week)}</strong>
-              <small class="weekly-period">${escapeHtml(w.label.slice(0, 5))}</small>
+              <small class="weekly-period">${Number.isInteger(w.days)&&w.days<7 ? w.days+"/7일" : escapeHtml(w.label.slice(0, 5))}</small>
             </div>
           `;
         }).join("")}
