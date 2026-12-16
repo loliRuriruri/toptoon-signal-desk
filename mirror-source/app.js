@@ -401,7 +401,7 @@ function bindElements() {
   els.gitAheadBehind = document.querySelector("#git-ahead-behind");
   els.gitSyncBadge = document.querySelector("#git-sync-badge");
   els.gitDirtyWarning = document.querySelector("#git-dirty-warning");
-  els.deployStepSpans = document.querySelectorAll(".deploy-step-list span");
+  els.deployStepSpans = document.querySelectorAll(".deploy-step-list [data-step-stage]");
   els.runAiAnalysis = document.querySelector("#run-ai-analysis");
   els.aiAnalysisStatus = document.querySelector("#ai-analysis-status");
   els.aiAnalysisOutput = document.querySelector("#ai-analysis-output");
@@ -941,14 +941,16 @@ function bindEvents() {
     const segBtn = e.target.closest("[data-trend-segment]");
     if (segBtn) {
       const keepFocus = document.activeElement === segBtn;
+      const priorPill = captureSegmentPill(segBtn);
       state.trendSegment = segBtn.dataset.trendSegment;
       writeHash();
       syncDashboardGroups();
       const currentMarket = MARKET_META[state.statsMarket] ? state.statsMarket : "all";
       if (els.sectionTrends) {
         els.sectionTrends.innerHTML = renderTrendSegmentSection(currentMarket);
-        if (keepFocus) els.sectionTrends.querySelector("[data-trend-segment].is-active")?.focus();
+        if (keepFocus) els.sectionTrends.querySelector("[data-trend-segment].is-active")?.focus({preventScroll:true});
         updateSegmentGliders();
+        playSegmentPill(els.sectionTrends, priorPill);
         syncColumnChartScrolls();
         triggerCountUpAnimations(els.sectionTrends);
       }
@@ -956,11 +958,15 @@ function bindEvents() {
     }
     const modeBtn = e.target.closest("[data-country-mode]");
     if (modeBtn) {
+      const keepFocus = document.activeElement === modeBtn;
+      const priorPill = captureSegmentPill(modeBtn);
       state.countryTrendMode = modeBtn.dataset.countryMode;
       const currentMarket = MARKET_META[state.statsMarket] ? state.statsMarket : "all";
       if (els.sectionMarkets) {
         els.sectionMarkets.innerHTML = renderMarketsAndMultiSection(currentMarket);
+        if (keepFocus) els.sectionMarkets.querySelector("[data-country-mode].is-active")?.focus({preventScroll:true});
         updateSegmentGliders();
+        playSegmentPill(els.sectionMarkets, priorPill);
         syncColumnChartScrolls();
       }
       return;
@@ -970,6 +976,21 @@ function bindEvents() {
       document.querySelectorAll(".subnav-link").forEach((link) => link.classList.remove("is-active"));
       subnavLink.classList.add("is-active");
     }
+  });
+
+  document.addEventListener("keydown", event => {
+    const source=event.target;
+    const nav=source?.closest?.('[data-motion-spec="060"]');
+    if (!nav || !source.matches("button") || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const options=[...nav.querySelectorAll("button:not(:disabled)")];
+    const current=options.indexOf(source);
+    if (current<0 || options.length<2) return;
+    const index=event.key==="Home" ? 0 : event.key==="End" ? options.length-1
+      : event.key==="ArrowRight" ? (current+1)%options.length
+      : event.key==="ArrowLeft" ? (current-1+options.length)%options.length : -1;
+    if (index<0) return;
+    event.preventDefault();
+    if (index!==current) { options[index].focus(); options[index].click(); }
   });
 
   window.addEventListener("hashchange", () => {
@@ -1085,8 +1106,7 @@ async function runManualDeploy() {
   els.runManualDeploy.disabled = true;
   renderDeployStatus({
     state: "running",
-    stage: "GitHub 동기화",
-    message: "GitHub Actions 워크플로우를 시작합니다",
+    message: "공개 게시 요청 중",
     started_at: new Date().toISOString(),
     running: true
   });
@@ -1106,39 +1126,29 @@ function renderDeployStatus(payload) {
   if (!els.deployProgress) return;
   if (payload.git) renderGitStatus(payload.git);
 
-  const stageOrder = ["수집", "교차검증", "검증", "빌드", "Cloudflare 배포", "GitHub 동기화"];
-  const currentStageIndex = stageOrder.indexOf(payload.stage);
-  const failedStageIndex = payload.failed_stage ? stageOrder.indexOf(payload.failed_stage) : -1;
-
-  if (els.deployStepSpans && els.deployStepSpans.length > 0) {
-    els.deployStepSpans.forEach((span) => {
-      const spanStage = span.dataset.stepStage;
-      const spanIndex = stageOrder.indexOf(spanStage);
-      span.classList.remove("is-active", "is-completed", "is-failed");
-
-      if (payload.state === "running") {
-        if (spanStage === payload.stage) {
-          span.classList.add("is-active");
-        } else if (currentStageIndex > -1 && spanIndex < currentStageIndex) {
-          span.classList.add("is-completed");
-        }
-      } else if (payload.state === "success") {
-        span.classList.add("is-completed");
-      } else if (payload.state === "failed") {
-        if (spanStage === payload.failed_stage || (failedStageIndex === -1 && spanIndex === currentStageIndex)) {
-          span.classList.add("is-failed");
-        } else if (failedStageIndex > -1 && spanIndex < failedStageIndex) {
-          span.classList.add("is-completed");
-        }
-      }
-    });
+  const stepNames = ["스냅샷 준비","게시 요청","안전 빌드","공개 게시","공개 확인"];
+  const stage = stepNames.indexOf(payload.stage);
+  const failure = stepNames.indexOf(payload.failed_stage);
+  const knownFailure = failure >= 0 ? failure : stage;
+  const validatedSuccess = payload.state === "success" && /^[1-9]\d+$/.test(String(payload.run_id ?? ""));
+  const statusLabel = { pending:"대기", active:"진행 중", complete:"완료", failed:"실패" };
+  for (const [index, step] of Array.from(els.deployStepSpans ?? []).entries()) {
+    const status = validatedSuccess ? "complete"
+      : payload.state === "running" && stage >= 0 ? (index < stage ? "complete" : index === stage ? "active" : "pending")
+      : payload.state === "failed" && knownFailure >= 0 ? (index < knownFailure ? "complete" : index === knownFailure ? "failed" : "pending")
+      : "pending";
+    step.dataset.stepState = status;
+    if (status === "active") step.setAttribute("aria-current","step");
+    else step.removeAttribute("aria-current");
+    const label=step.querySelector(".publish-step-state");
+    if (label) label.textContent=statusLabel[status];
   }
 
   const failedLabel = payload.failed_stage ? `${payload.failed_stage} 실패` : "배포 실패";
   const stateLabel = {
     idle: "수동 배포 대기",
     running: payload.message || "GitHub Actions 갱신·배포 진행 중",
-    success: "공개판 갱신·운영 검증 완료",
+    success: validatedSuccess ? "공개판 갱신·운영 검증 완료" : "배포 결과 확인 필요",
     skipped: "중복 실행 건너뜀",
     failed: failedLabel
   }[payload.state] || payload.message || "상태 확인 중";
@@ -1146,7 +1156,9 @@ function renderDeployStatus(payload) {
   const timestamp = payload.finished_at || payload.started_at;
   let detail = payload.detail || payload.message || "자동 갱신과 별도로 필요할 때 실행할 수 있습니다.";
 
-  if (payload.state === "success") {
+  if (payload.state === "success" && !validatedSuccess) {
+    detail = "검증된 실행 번호가 없어 공개본 확인을 완료로 표시하지 않습니다.";
+  } else if (validatedSuccess) {
     detail = `${formatDateTime(payload.finished_at)} · GitHub Actions 배포와 공개본 검증 성공. 로컬 이력과 데이터는 그대로입니다.${payload.run_id ? ` (실행 #${payload.run_id})` : ""}`;
   } else if (payload.state === "running") {
     detail = `${formatDateTime(payload.started_at)} 시작 · GitHub Actions가 원격에서 빌드·배포를 검증합니다. 로컬 파일은 변경하지 않습니다.`;
@@ -1166,14 +1178,13 @@ function renderDeployStatus(payload) {
     delete els.deployProgress.dataset.failedStage;
   }
 
-  els.deployStatusTitle.textContent = stateLabel;
+  if (els.deployStatusTitle.textContent !== stateLabel) els.deployStatusTitle.textContent = stateLabel;
   els.deployStatusDetail.style.whiteSpace = payload.state === "failed" ? "pre-wrap" : "";
-  els.deployStatusDetail.textContent = (timestamp || payload.state !== "idle")
-    ? detail
-    : "자동 갱신과 별도로 필요할 때 실행할 수 있습니다.";
+  const detailText = (timestamp || payload.state !== "idle") ? detail : "현재 로컬 스냅샷을 공개할 때 실행합니다.";
+  if (els.deployStatusDetail.textContent !== detailText) els.deployStatusDetail.textContent = detailText;
 
   els.runManualDeploy.disabled = payload.state === "running";
-  els.runManualDeploy.textContent = payload.state === "running" ? "배포 진행 중…" : payload.state === "success" ? "다시 공개판 갱신·배포" : "공개판 갱신·검증·배포";
+  els.runManualDeploy.textContent = payload.state === "running" ? "배포 진행 중…" : validatedSuccess ? "다시 공개판 갱신·배포" : "공개판 갱신·검증·배포";
 }
 
 function mergeDatasets(datasets) {
@@ -1418,6 +1429,7 @@ function render() {
   els.characterView.hidden = state.view !== "characters";
   if (els.settingsView) els.settingsView.hidden = state.view !== "settings";
   renderStatsDashboard();
+  playPrimaryKpiEntrance();
   renderValidationDashboard();
   renderCharacterView();
   if (!PUBLIC_READ_ONLY) renderSettingsView();
@@ -4856,6 +4868,82 @@ function computeGrowthStatus(weeklyMetrics, dailyMetrics) {
   }
 }
 
+function renderPrimaryKpiValue(value, exact, prefix = "", suffix = "") {
+  const original = escapeHtml(exact);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    return '<strong class="stat-value">' + original + '</strong>';
+  }
+  return '<strong class="stat-value primary-kpi-count" data-motion-spec="007"'
+    + ' data-entry-count="' + value + '" data-entry-prefix="' + escapeAttr(prefix)
+    + '" data-entry-suffix="' + escapeAttr(suffix) + '">'
+    + '<span class="primary-kpi-exact">' + original + '</span></strong>';
+}
+
+function playPrimaryKpiEntrance() {
+  const overview = els.sectionOverview;
+  const root = document.documentElement;
+  const grid = overview?.querySelector(".primary-kpis");
+  if (!grid || els.statsView?.hidden || document.hidden || root.hasAttribute("data-primary-kpi-entry-done")) return;
+  root.setAttribute("data-primary-kpi-entry-done", "");
+  const preference = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  if (preference?.matches) return;
+
+  grid.classList.add("is-primary-kpi-entering");
+  const values = Array.from(grid.querySelectorAll('.primary-kpi-count[data-motion-spec="007"]')).slice(0, 3);
+  const duration = 440;
+  const entries = values.flatMap((value) => {
+    const end = Number(value.dataset.entryCount);
+    if (!Number.isSafeInteger(end) || end <= 1) return [];
+    const start = Math.max(1, Math.min(end - 1, Math.floor(end * 0.78)));
+    const prefix = value.dataset.entryPrefix || "";
+    const suffix = value.dataset.entrySuffix || "";
+    const ticker = document.createElement("span");
+    ticker.className = "primary-kpi-ticker";
+    ticker.setAttribute("aria-hidden", "true");
+    const text = (n) => prefix + formatNumber(n) + suffix;
+    ticker.textContent = text(start);
+    value.append(ticker);
+    value.classList.add("is-primary-kpi-counting");
+    return [{ value, ticker, end, start, text, previous: start }];
+  });
+
+  const began = performance.now();
+  let frameId = 0;
+  function cleanup() {
+    cancelAnimationFrame(frameId);
+    grid.classList.remove("is-primary-kpi-entering");
+    for (const { value, ticker } of entries) {
+      value.classList.remove("is-primary-kpi-counting");
+      ticker.remove();
+    }
+    preference?.removeEventListener?.("change", onPreferenceChange);
+  }
+  function onPreferenceChange(event) {
+    if (event.matches) cleanup();
+  }
+  function draw(now) {
+    if (!grid.isConnected || document.hidden || preference?.matches) {
+      cleanup();
+      return;
+    }
+    const progress = Math.min(1, Math.max(0, (now - began) / duration));
+    if (progress === 1) {
+      cleanup();
+      return;
+    }
+    const eased = 1 - Math.pow(1 - progress, 3);
+    for (const entry of entries) {
+      const count = Math.min(entry.end, Math.round(entry.start + (entry.end - entry.start) * eased));
+      if (count === entry.previous) continue;
+      entry.previous = count;
+      entry.ticker.textContent = entry.text(count);
+    }
+    frameId = requestAnimationFrame(draw);
+  }
+  preference?.addEventListener?.("change", onPreferenceChange);
+  frameId = requestAnimationFrame(draw);
+}
+
 function renderLiveActivitySection(market) {
   const totals = statsMarketTotals(market);
   const marketKeys = market === "all" ? MARKET_ORDER : [market];
@@ -4869,11 +4957,128 @@ function renderLiveActivitySection(market) {
   const date = row ? row.date : "확인되지 않음";
   const coverage = row ? date + " · 관측 구간 " + row.interval_count + "개 · 24시간 전체 아님" : "직접 관측 없음";
   const display = n => n == null ? "미확인" : (n > 0 ? "+" : "") + formatNumber(n) + "회";
+  const chats = sum("chats");
+  const views = sum("views");
+  const characterCount = dataset ? totals.characters : null;
   return `<div class="stats-grid live-activity-cards primary-kpis">
-    <article class="stat-card"><span class="stat-label">공개 대화 증가</span><strong class="stat-value">${escapeHtml(display(sum("chats")))}</strong><p class="stat-help">${escapeHtml(coverage)}</p></article>
-    <article class="stat-card"><span class="stat-label">공개 조회 증가</span><strong class="stat-value">${escapeHtml(display(sum("views")))}</strong><p class="stat-help">${escapeHtml(coverage)}</p></article>
-    <article class="stat-card"><span class="stat-label">캐릭터 수</span><strong class="stat-value">${dataset ? formatNumber(totals.characters) : "미확인"}</strong><p class="stat-help">${dataset ? (market === "all" ? "통합 중복 제거 · 지역 등록 " + formatNumber(totals.localeRecords) + "건" : "선택 시장 등록 건수") : "카탈로그 없음"}</p></article>
+    <article class="stat-card" data-motion-spec="002"><span class="stat-label">공개 대화 증가</span>${renderPrimaryKpiValue(chats, display(chats), "+", "회")}<p class="stat-help">${escapeHtml(coverage)}</p></article>
+    <article class="stat-card" data-motion-spec="002"><span class="stat-label">공개 조회 증가</span>${renderPrimaryKpiValue(views, display(views), "+", "회")}<p class="stat-help">${escapeHtml(coverage)}</p></article>
+    <article class="stat-card" data-motion-spec="002"><span class="stat-label">캐릭터 수</span>${renderPrimaryKpiValue(characterCount, characterCount === null ? "미확인" : formatNumber(characterCount))}<p class="stat-help">${dataset ? (market === "all" ? "통합 중복 제거 · 지역 등록 " + formatNumber(totals.localeRecords) + "건" : "선택 시장 등록 건수") : "카탈로그 없음"}</p></article>
   </div>`;
+}
+
+function collectDirectMotionDays(rollup, activity, market) {
+  const markets = ["kr","jp","global","tw"];
+  const integer = (x) => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+  const isDay = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s)
+    && Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;
+  const millis = (s) => typeof s === "string" ? Date.parse(s) : NaN;
+  const kst = (t) => new Date(t + 32400000).toISOString().slice(0,10);
+  const history = new Map();
+  for (const interval of activity?.character_history || []) {
+    const key = interval?.captured_at;
+    if (!key) continue;
+    history.set(key, history.has(key) ? null : interval);
+  }
+  const dates = new Map();
+  for (const row of rollup?.direct_daily || []) {
+    if (!isDay(row?.date)) continue;
+    dates.set(row.date, dates.has(row.date) ? null : row);
+  }
+  const endDate=[...dates.keys()].sort().at(-1);
+  if (!endDate) return [];
+  const end=Date.parse(endDate);
+  const list=Array.from({length:14},(_,i)=>{
+    const day=new Date(end-(13-i)*86400000).toISOString().slice(0,10);
+    return [day,dates.get(day)];
+  });
+  return list.map(([date,row]) => {
+    const empty = {date, count:0, duration:null, partial:true, view:null, chat:null, mix:null, actualAt:null};
+    if (!row || !integer(row.interval_count) || row.interval_count === 0) return empty;
+    const excluded = new Set(row.gap_interval_keys || []);
+    const keys = (Array.isArray(row.interval_keys) ? row.interval_keys : []).filter(k => !excluded.has(k));
+    if (keys.length !== row.interval_count || keys.length !== new Set(keys).size) return empty;
+    const intervals = keys.map(k => history.get(k)).sort((a,b)=>(millis(a?.baseline_at)||0)-(millis(b?.baseline_at)||0));
+    const fields = Object.fromEntries(markets.map(m => [m, {view:0, chat:0, valid:true}]));
+    let priorEnd = null, first = null, duration = 0, contiguous = true;
+    for (const t of intervals) {
+      if (!t || ["cross_midnight","long_gap","invalid"].includes(t.period_status)) return empty;
+      const end = millis(t.captured_at), begin = millis(t.baseline_at);
+      if (!Number.isFinite(end) || !Number.isFinite(begin) || end <= begin || kst(end) !== date || kst(begin) !== date || (priorEnd !== null && begin < priorEnd)) return empty;
+      if (priorEnd !== null && begin !== priorEnd) contiguous = false;
+      first ??= begin;
+      priorEnd = end;
+      duration += end - begin;
+      for (const m of markets) {
+        const pairs = t.markets?.[m] && Object.values(t.markets[m]);
+        if (!pairs?.length || pairs.some(p => !Array.isArray(p) || !Number.isSafeInteger(p[0]) || !Number.isSafeInteger(p[1]))) {fields[m].valid = false; continue;}
+        for (const [v,c] of pairs) { if (v >= 0) fields[m].view += v; if (c >= 0) fields[m].chat += c; }
+      }
+    }
+    for (const m of markets) {
+      const f = fields[m], rv = row[m+"_views_delta"], rc = row[m+"_chats_delta"];
+      f.valid &&= integer(rv) && integer(rc) && f.view === rv && f.chat === rc;
+    }
+    const all = markets.every(m => fields[m].valid);
+    const allChat = markets.reduce((n,m) => n + fields[m].chat, 0);
+    const allView = markets.reduce((n,m) => n + fields[m].view, 0);
+    const validCombo = market === "all" ? all && integer(row.total_chats_delta) && row.total_chats_delta === allChat : !!fields[market]?.valid;
+    const mix = all && row.total_chats_delta === allChat ? markets.map(m => fields[m].chat) : null;
+    return { date, count:keys.length, duration, contiguous, partial:true, actualAt:new Date(priorEnd).toISOString(),
+      startOffset:(first + 32400000) % 86400000,
+      view:validCombo ? (market === "all" ? allView : fields[market].view) : null,
+      chat:validCombo ? (market === "all" ? allChat : fields[market].chat) : null, mix };
+  });
+}
+
+function renderDirectMotionPatterns(market) {
+  const rows = collectDirectMotionDays(dailyRollupData, catalogActivityData, market);
+  const names = ["한국","일본","글로벌","대만"];
+  const colors = ["#5cb7ff","#ff8799","#a6a1ff","#63d7aa"];
+  const data = rows.filter(r => r.view != null && r.chat != null);
+  const fmt = n => formatNumber(n);
+  const label = (MARKET_META[market]?.label || market === "all" && "4개 시장 합계" || market);
+  const width = 620, top = 20, bottom = 161, a = 65, z = width - 62;
+  const roundMax = v => { if (v<=1) return 1; const unit=10**Math.floor(Math.log10(v)); return Math.ceil(v/unit)*unit; };
+  const maxView = roundMax(Math.max(1,...data.map(r=>r.view)));
+  const maxChat = roundMax(Math.max(1,...data.map(r=>r.chat)));
+  const unitRange = Math.max(1,(z-a)/Math.max(1,rows.length));
+  const x = i => a + unitRange * (i+ .5);
+  const y = (n,max) => bottom - (n/max) * (bottom-top);
+  const bars = rows.map((r,i) => r.view == null ? "" : `<rect x="${x(i)-7}" y="${y(r.view,maxView)}" width="14" height="${bottom-y(r.view,maxView)}" rx="2" class="direct-combo-bar"><title>${r.date} 조회 ${fmt(r.view)}회 · ${r.count}개 관측구간</title></rect>`).join("");
+  const mayConnect = (p,c) => p && p.chat != null && c.chat != null && p.contiguous && c.contiguous
+    && Date.parse(c.date)-Date.parse(p.date)===86400000 && p.count===c.count
+    && Math.abs(p.duration-c.duration)<=1000 && Math.abs(p.startOffset-c.startOffset)<=1000;
+  const points = rows.map((r,i) => r.chat == null ? "" : `${mayConnect(rows[i-1],r) ? `<line x1="${x(i-1)}" y1="${y(rows[i-1].chat,maxChat)}" x2="${x(i)}" y2="${y(r.chat,maxChat)}" class="direct-combo-line"/>` : ""}<circle cx="${x(i)}" cy="${y(r.chat,maxChat)}" r="3.7" class="direct-combo-point"><title>${r.date} 대화 ${fmt(r.chat)}회 · ${r.count}개 관측구간</title></circle>`).join("");
+  const dateAxis = rows.map((r,i) => ((i%3===0 && i<rows.length-2) || i===rows.length-1) ? `<text x="${x(i)}" y="184" text-anchor="middle">${r.date.slice(5)}</text>` : "").join("");
+  const latest = rows.filter(r=>r.mix != null).at(-1);
+  const showPct = (n,total) => new Intl.NumberFormat("ko-KR",{maximumFractionDigits:2}).format(100*n/total)+"%";
+  const total = latest?.mix?.reduce((a,b)=>a+b,0);
+  const stack = total > 0 ? `<div class="direct-stack-track" aria-hidden="true">${latest.mix.map((n,i)=>`<span style="--direct-chart-color:${colors[i]};width:${100*n/total}%"></span>`).join("")}</div>` : "";
+  const scope = latest?.actualAt ? new Intl.DateTimeFormat("ko-KR",{dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Seoul"}).format(new Date(latest.actualAt)) : "";
+  return `<section class="direct-motion-grid" aria-label="직접 관측 시각화">
+    <figure data-motion-spec="230" id="direct-motion-combo">
+      <figcaption><strong>직접 관측 · 조회와 대화</strong><small>${escapeHtml(label)} · 최근 14일(KST)의 직접 관측분 · 아래 기간별 추세와 별도</small></figcaption>
+      <div class="direct-motion-legend"><span class="direct-legend-bar">막대 조회 · 왼쪽 축</span><span class="direct-legend-line">선·점 대화 · 오른쪽 축</span><span>단위: 회 · 하루 전체 아님</span></div>
+      ${data.length ? `<div class="direct-motion-scroll" tabindex="0" role="region" aria-label="직접 조회·대화 차트 가로 스크롤">
+        <svg class="direct-motion-svg" viewBox="0 0 620 192" role="img" aria-label="직접 조회는 왼쪽 축 막대, 대화는 오른쪽 축 선 또는 점. 각각 회 단위">
+          <line x1="${a}" y1="${top}" x2="${a}" y2="${bottom}" class="direct-combo-axis"/><line x1="${a}" y1="${bottom}" x2="${z}" y2="${bottom}" class="direct-combo-axis"/>
+          <line x1="${z}" y1="${top}" x2="${z}" y2="${bottom}" class="direct-combo-axis"/>
+          ${[1,.5,0].map(k=>`<line x1="${a}" y1="${y(k,1)}" x2="${z}" y2="${y(k,1)}" class="direct-combo-gridline"/><text x="${a-5}" y="${y(k,1)+4}" text-anchor="end">${formatCompact(k*maxView)}</text><text x="${z+5}" y="${y(k,1)+4}">${formatCompact(k*maxChat)}</text>`).join("")}${bars}${points}${dateAxis}
+        </svg>
+      </div>` : `<p class="stat-help">대조 가능한 직접 관측구간이 없습니다.</p>`}
+      <p class="stat-help">관측 시간·구간 수가 같은 연속 일자에서만 선을 연결합니다. 비어 있는 관측은 0이 아닙니다.</p>
+      ${data.length ? `<ul class="direct-motion-values" aria-label="최근 확인 관측값 네 건까지">${data.slice(-4).map(r=>`<li>${r.date} · 조회 ${fmt(r.view)}회 · 대화 ${fmt(r.chat)}회 · ${r.count}구간</li>`).join("")}</ul>` : ""}
+    </figure>
+    <figure data-motion-spec="232" id="direct-motion-market-mix">
+      <figcaption><strong>시장별 대화 구성 · 100%</strong><small>동일한 직접 관측구간의 한국·일본·글로벌·대만만 사용</small></figcaption>
+      ${rows.length && (!latest || latest.date !== rows.at(-1).date) ? `<p class="stat-help">최신일 ${rows.at(-1).date}: 4시장 동일구간 확인 불가로 비중 보류.</p>` : ""}
+      ${latest ? `<p class="direct-motion-evidence">${latest.date} KST · ${latest.count}개 동일 구간 · 마지막 수집 ${escapeHtml(scope)} · 합계 ${fmt(total)}회</p>
+      ${stack}${total === 0 ? `<p class="stat-help">확인된 합계가 0회라 비중을 정의할 수 없습니다.</p>` : ""}
+      <ul class="direct-stack-legend">${latest.mix.map((n,i)=>`<li><span style="--direct-chart-color:${colors[i]}">${names[i]}</span><strong>${fmt(n)}회</strong><small>${total > 0 ? showPct(n,total) : "비중 없음"}</small></li>`).join("")}</ul>
+      <small>분모: 같은 구간의 4시장 공개 chatCount 증가분 합계. 비중은 반올림 표시합니다.</small>` : `<p class="stat-help">동일 구간의 4시장 값과 합계를 모두 확인할 수 없어 비중을 보류합니다.</p>`}
+    </figure>
+  </section>`;
 }
 
 function renderTrendSegmentSection(market) {
@@ -5159,7 +5364,7 @@ function renderTrendSegmentSection(market) {
         <p class="section-kicker">일 · 주 · 월</p>
         <h2>기간별 활동 추세</h2>
       </div>
-      <div class="segment-nav" role="group" aria-label="관측 단위">
+      <div class="segment-nav" role="group" aria-label="관측 단위" data-motion-spec="060">
         <div class="segment-glider"></div>
         <button type="button" class="segment-btn${currentSeg === "week" ? " is-active" : ""}" aria-pressed="${currentSeg === "week"}" data-trend-segment="week">주간</button>
         <button type="button" class="segment-btn${currentSeg === "day" ? " is-active" : ""}" aria-pressed="${currentSeg === "day"}" data-trend-segment="day">일간</button>
@@ -5167,6 +5372,7 @@ function renderTrendSegmentSection(market) {
       </div>
     </div>
     <p class="section-note">과거 구간은 외부 Worker와 일부 시장별 추정치를 포함합니다. 중간 공백은 0으로 채우지 않으며, 부분 관측끼리의 증감은 성장률로 해석하지 마세요.</p>
+    ${renderDirectMotionPatterns(market)}
     ${viewHtml}
   `;
 }
@@ -5313,10 +5519,10 @@ function renderMarketsAndMultiSection(market) {
         <p class="section-kicker">같은 기간 · 국가별 비교</p>
         <h2>국가별 공개 활동 비교</h2>
       </div>
-      <div class="segment-nav" role="tablist">
+      <div class="segment-nav" role="group" aria-label="시장 비교 방식" data-motion-spec="060">
         <div class="segment-glider"></div>
-        <button type="button" class="segment-btn${currentMode === "absolute" ? " is-active" : ""}" data-country-mode="absolute">활동 증가량 (Absolute)</button>
-        <button type="button" class="segment-btn${currentMode === "share" ? " is-active" : ""}" data-country-mode="share">국가별 비중 (Share)</button>
+        <button type="button" class="segment-btn${currentMode === "absolute" ? " is-active" : ""}" aria-pressed="${currentMode === "absolute"}" data-country-mode="absolute">활동 증가량 (Absolute)</button>
+        <button type="button" class="segment-btn${currentMode === "share" ? " is-active" : ""}" aria-pressed="${currentMode === "share"}" data-country-mode="share">국가별 비중 (Share)</button>
       </div>
     </div>
     <p class="section-note">4개 시장의 주간 공개 활동량과 비중을 전환해 비교할 수 있습니다.</p>
@@ -7600,6 +7806,21 @@ function initStickyHeader() {
  * Motion Prompt #060 · MIT License (c) 2026 Shohei Ohtaki
  * Segmented Control Glider: Smooth sliding background pill behind active option.
  */
+function captureSegmentPill(button) {
+  const nav=button.closest('[data-motion-spec="060"]');
+  const active=nav?.querySelector("button.is-active");
+  return active ? {left:active.offsetLeft,width:active.offsetWidth} : null;
+}
+function playSegmentPill(container, prior) {
+  const nav=container.querySelector('[data-motion-spec="060"]');
+  const pill=nav?.querySelector(".segment-glider");
+  const active=nav?.querySelector("button.is-active");
+  if (!pill || !active || !prior || window.matchMedia("(prefers-reduced-motion: reduce)").matches || typeof pill.animate!=="function") return;
+  if (prior.left===active.offsetLeft && prior.width===active.offsetWidth) return;
+  pill.animate([{transform:"translateX("+prior.left+"px)",width:prior.width+"px"},
+    {transform:"translateX("+active.offsetLeft+"px)",width:active.offsetWidth+"px"}],
+    {duration:210,easing:"cubic-bezier(.22,.75,.25,1)"});
+}
 function updateSegmentGliders() {
   const navs = document.querySelectorAll(".segment-nav");
   navs.forEach((nav) => {
@@ -7652,6 +7873,7 @@ function animateCountUp(el, endVal, duration = 800, prefix = "", suffix = "") {
 function triggerCountUpAnimations(root = document) {
   const nodes = root.querySelectorAll("[data-count-val]");
   nodes.forEach((el) => {
+    if (el.closest(".primary-kpis")) return;
     const val = Number(el.dataset.countVal);
     if (Number.isFinite(val)) {
       const prefix = el.dataset.countPrefix || "";
@@ -7732,25 +7954,13 @@ function initFlipCardHandlers() {
  * Multi-step pipeline tracker.
  */
 function renderSyncPipelineStepper() {
-  const steps = [
-    { label: "데이터 수집", done: true },
-    { label: "AI 진단", done: true },
-    { label: "교차 검증", done: true },
-    { label: "정적 빌드", done: true },
-    { label: "Cloudflare 배포", done: true },
-    { label: "동기화 완료", done: true }
-  ];
-  return `
-    <div class="mp-step-indicator" aria-label="데이터 동기화 파이프라인">
-      <div class="mp-step-line-bg"><div class="mp-step-line-fill" style="width:100%"></div></div>
-      ${steps.map((s, idx) => `
-        <div class="mp-step-item is-done">
-          <div class="mp-step-circle" title="${escapeAttr(s.label)}">✓</div>
-          <span class="mp-step-label">${escapeHtml(s.label)}</span>
-        </div>
-      `).join("")}
-    </div>
-  `;
+  return `<div class="public-data-flow-note">
+    <h3>공개 자료를 읽는 순서</h3>
+    <ol class="public-data-flow" data-motion-flow="reference" aria-label="자료 출처 설명 · 실행 상태 아님">
+      <li>공개 원자료</li><li>출처·관측 범위 확인</li><li>이 화면의 스냅샷</li>
+    </ol>
+    <p class="stat-help">데이터의 흐름을 설명하는 안내입니다. 현재 작업이 실행 중이거나 끝났다는 표시는 아닙니다.</p>
+  </div>`;
 }
 
 function getAnalyticsCore() {
