@@ -206,6 +206,20 @@ export async function exportMirrorData(localRoot,publicRoot){
     source_tier:v=>["A","B","C"].includes(v)?v:undefined,
     characters:v=>rows(v,x=>withFields(x,cohortRow)).filter(x=>x.character_id&&x.site&&seen.has(x.site.toUpperCase()+":"+x.character_id)),
   }));
+  // Ship only the public catalog's aggregate badge counts; never publish flags or row ownership.
+  const badgeKeys=new Set(catalog.records.map(x=>x.site.toUpperCase()+":"+x.character_id));
+  const badgeFields=new Map();
+  for(const row of local.characters.records??[]){
+    if(!markets(row.site)||!id(row.character_id)||typeof row.is_official!=="boolean")continue;
+    const key=row.site.toUpperCase()+":"+row.character_id;
+    if(!badgeKeys.has(key)||badgeFields.has(key))continue;
+    badgeFields.set(key,{marked:row.is_official,chats:num(row.chats)});
+  }
+  const marked=[...badgeFields.values()].filter(x=>x.marked);
+  if(badgeFields.size)cohort.public_catalog_badges={
+    known:badgeFields.size,marked:marked.length,unmarked:badgeFields.size-marked.length,
+    marked_chats:marked.every(x=>x.chats!=null)?marked.reduce((a,x)=>a+x.chats,0):null,
+  };
   const out={characters:catalog,"character-activity":activity,"daily-rollup":daily,"character-cohort-rollup":cohort};
   for(const [n, keys] of Object.entries(approvedTop)){
     out[n]=exactKeys(local[n],keys,(v,k)=>limited(v,Object.hasOwn(approved[n],k)?[approved[n][k]]:[],k));

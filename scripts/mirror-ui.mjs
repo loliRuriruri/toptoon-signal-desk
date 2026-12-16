@@ -74,7 +74,7 @@ function stripPrivate(raw) {
 }
 
 function retainEvidenceLabels(text) {
-  if (!text.includes("function renderLiveActivitySection(market)")) return text;
+  if (text.includes("live-activity-cards primary-kpis") || !text.includes("function renderLiveActivitySection(market)")) return text;
   return text.replace("오늘 대화 활동 (TODAY)", "최근 대화 활동 (관측일 기준)")
     .replace("하루 24시간 중 현재 시점까지 수집된 실측 기준", "선택된 관측 구간의 부분 집계")
     .replace("Today · Partial", "부분 관측")
@@ -106,7 +106,8 @@ export async function exportMirrorUI(localRoot, publicRoot) {
     const bytes = await readFile(target);
     let text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     checkSecret(text, name);
-    if (name === "index.html") text = stripPrivate(text).replace('<section id="section-trends"', '<p class="section-note" role="note">관측일과 부분 집계를 함께 확인하세요. 일부 초기 시장별 이력은 추정치이고, 외부 Worker·MULTI와 직접 수집은 별개입니다. 시세는 표시 거래일 기준이며 실시간 거래 상태는 아닙니다.</p>\n        <section id="section-trends"');
+    if (name === "index.html") text = stripPrivate(text);
+    if (name === "index.html" && !text.includes('id="activity-dashboard-title"')) text = text.replace('<section id="section-trends"', '<p class="section-note" role="note">관측일과 부분 집계를 함께 확인하세요. 일부 초기 시장별 이력은 추정치이고, 외부 Worker·MULTI와 직접 수집은 별개입니다. 시세는 표시 거래일 기준이며 실시간 거래 상태는 아닙니다.</p>\n        <section id="section-trends"');
     if (name === "app.js") {
       const expected = /const\s+PUBLIC_READ_ONLY\s*=\s*new URLSearchParams\(window\.location\.search\)\.has\(["']public-preview["']\)\s*\|\|\s*!\[\s*["']127\.0\.0\.1["']\s*,\s*["']localhost["']\s*\]\.includes\(window\.location\.hostname\);/g;
       if ([...text.matchAll(expected)].length !== 1) throw new Error("Unrecognized public runtime guard");

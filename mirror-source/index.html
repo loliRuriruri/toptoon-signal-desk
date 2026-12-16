@@ -46,24 +46,24 @@
                 <option value="desktop">PC 넓게 보기</option>
               </select>
             </label>
-            <span class="live-indicator"><i></i> LOCAL SNAPSHOT</span>
+            <span class="live-indicator"><i></i> 수집 스냅샷</span>
+            
           </div>
           <nav class="view-tabs" aria-label="화면 탭">
-            <button class="tab-button" type="button" data-view="stats">사업 요약</button>
+            <button class="tab-button" type="button" data-view="stats">활동 요약</button>
             <button class="tab-button" type="button" data-view="validation">공시·주가 검증</button>
             <button class="tab-button" type="button" data-view="characters">캐릭터</button>
-            
           </nav>
         </div>
       </div>
     </header>
 
     <main class="page-shell">
-      <section class="stats-view" id="stats-view" aria-labelledby="stats-title">
+      <section class="stats-view dashboard-ux" id="stats-view" aria-labelledby="activity-dashboard-title">
         <div class="business-scope-bar">
           <div class="scope-title-wrap">
             <div class="scope-badge-title">
-              <span class="scope-live-badge">⚡ 실시간 대시보드 연동 필터</span>
+              <span class="scope-live-badge">관측 시장</span>
               <strong>공개 활동 시장 범위</strong>
             </div>
           </div>
@@ -78,40 +78,47 @@
           </div>
         </div>
 
-                <nav class="desk-subnav" aria-label="대시보드 세부 이동">
-          <a href="#section-overview" class="subnav-link is-active">실시간 활동</a>
-          <a href="#section-trends" class="subnav-link">일·주·월 추세</a>
-          <a href="#section-launch" class="subnav-link">성장 곡선</a>
-          <a href="#section-markets" class="subnav-link">국가별·MULTI</a>
-          <a href="#section-signals" class="subnav-link">모멘텀 시그널</a>
-          <a href="#section-cohort-ip" class="subnav-link">코호트·IP</a>
-          <a href="#section-revenue" class="subnav-link">매출·밸류에이션 추정</a>
-        </nav>
-
-        <!-- 1. LIVE ACTIVITY (Today / Week / Month / State) -->
-        <section id="section-overview" class="panel live-activity-panel" aria-live="polite"></section>
-
-        <!-- 2. TREND SEGMENT (Day | Week | Month) -->
-        <p class="section-note" role="note">관측일과 부분 집계를 함께 확인하세요. 일부 초기 시장별 이력은 추정치이고, 외부 Worker·MULTI와 직접 수집은 별개입니다. 시세는 표시 거래일 기준이며 실시간 거래 상태는 아닙니다.</p>
-        <section id="section-trends" class="panel trend-segment-panel" aria-live="polite"></section>
-
-        <!-- 3. GROWTH SINCE LAUNCH -->
-        <section id="section-launch" class="panel growth-launch-panel" aria-live="polite"></section>
-
-        <!-- 4. MARKETS & MULTI IMPACT -->
-        <section id="section-markets" class="panel markets-multi-panel" aria-live="polite"></section>
-
-        <!-- 5. ANALYTICAL SIGNALS (7D / 14D / 28D) -->
-        <section id="section-signals" class="panel analytical-signals-panel" aria-live="polite"></section>
-
-        <!-- 5B. P2 COHORT & IP COMPETITIVENESS -->
-        <section id="section-cohort-ip" class="panel cohort-ip-panel" aria-live="polite"></section>
-
+        <h2 id="activity-dashboard-title" class="dashboard-title">활동 요약</h2>
+        <div class="snapshot-line">
+          <div class="snapshot-meta">
+            <span>수집 기준 <strong id="shared-snapshot-collected">확인 중</strong></span>
+            <span>공개본 <strong id="shared-snapshot-published">확인 중</strong></span>
+            <span id="local-snapshot-pending" hidden role="status">게시 전 변경 있음</span>
+          </div>
+          <details class="snapshot-source">
+            <summary>출처와 읽는 법</summary>
+            <p>공개 API의 누적 조회(viewCount)·대화(chatCount) 카운터가 관측 구간에서 변한 횟수입니다. 구독자·고유 이용자·결제자·실제 매출은 이 자료로 알 수 없습니다.</p>
+            <p>직접 수집과 외부 Worker·MULTI는 별도 출처입니다. 초기 시장별 이력에는 추정치가 포함됩니다. 빈 기간은 0이 아닙니다. 주가·공시는 별도 탭에서 원문과 거래일을 확인하세요.</p>
+          </details>
+        </div>
+        <div class="dashboard-primary">
+          <section id="section-overview" class="panel live-activity-panel" aria-live="polite"></section>
+          <section id="section-trends" class="panel trend-segment-panel" aria-live="polite"></section>
+        </div>
+        <details class="dashboard-disclosure" id="dashboard-markets">
+          <summary>시장별 비교 · MULTI 이력</summary>
+          <section id="section-markets" class="panel markets-multi-panel" aria-live="polite"></section>
+        </details>
+        <details class="dashboard-disclosure" id="dashboard-cohort">
+          <summary>캐릭터 · IP 상세</summary>
+          <section id="section-cohort-ip" class="panel cohort-ip-panel" aria-live="polite"></section>
+        </details>
+        <details class="dashboard-disclosure" id="dashboard-history">
+          <summary>주요 이벤트 · 관측 상세 · 과거 Worker 참고</summary>
+          <section id="section-launch" class="panel growth-launch-panel" aria-live="polite"></section>
+          <section id="section-signals" class="panel analytical-signals-panel" aria-live="polite"></section>
+          <div class="stats-market-area">
+            <div class="stats-grid market-kpi-grid" id="stats-market-kpi-grid" aria-live="polite"></div>
+            <p class="market-data-definition" id="stats-market-definition"></p>
+          </div>
+        </details>
+        <details class="dashboard-disclosure" id="dashboard-scenarios">
+          <summary>가정으로 환산한 활동 금액 · 실제 매출 아님</summary>
         <div class="panel stats-intro valuation-revenue-panel" id="section-revenue">
           <div class="panel-heading">
             <div>
-              <p class="section-kicker">06 · VALUATION & REVENUE MODEL</p>
-              <h2 id="stats-title">가정 기반 매출 시나리오 & 밸류에이션 점검</h2>
+              <p class="section-kicker">분석 시나리오 · 공식 실적 아님</p>
+              <h2 id="stats-title">활동량 × 가정 단가</h2>
             </div>
             <p class="snapshot-note" id="stats-captured-at">통계 스냅샷을 불러오는 중...</p>
           </div>
@@ -120,12 +127,8 @@
           <div id="main-kpi-grid" aria-live="polite"></div>
         </div>
 
-        <div class="stats-market-area">
-          <div class="stats-grid market-kpi-grid" id="stats-market-kpi-grid" aria-live="polite"></div>
-          <p class="market-data-definition" id="stats-market-definition"></p>
-        </div>
-
-        <div class="stats-dashboard" id="stats-dashboard" aria-live="polite"></div>
+          <div class="stats-dashboard" id="stats-dashboard" aria-live="polite"></div>
+        </details>
       </section>
 
       <section class="validation-view" id="validation-view" aria-labelledby="validation-title" hidden>

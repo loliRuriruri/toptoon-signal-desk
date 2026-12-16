@@ -9622,3 +9622,277 @@ span.mp-ripple {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* TOPTOON responsive UX candidate. Append after the existing stylesheet.
+   Only the new dashboard/header boundaries receive overrides. */
+.snapshot-line,
+.dashboard-ux {
+  --ux-focus: var(--accent, #62a8ff);
+  --ux-surface: var(--panel-2, #111a29);
+  --ux-border: var(--border, #344458);
+  --ux-text: var(--text, #edf3fb);
+  --ux-secondary: var(--sub, #adbed2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.snapshot-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem .75rem;
+  color: var(--ux-secondary);
+  font-size: .8rem;
+  line-height: 1.45;
+}
+.snapshot-line .snapshot-meta {
+  display: flex;
+  flex: 1 1 13rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .15rem .65rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.snapshot-line :where(time, .snapshot-note) {
+  margin: 0;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+.snapshot-line details {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.snapshot-line details[open] {
+  flex: 1 1 100%;
+}
+.snapshot-line details > :not(summary) {
+  margin-block: .3rem 0;
+  padding: .55rem .75rem;
+  border-inline-start: 2px solid var(--ux-focus);
+  overflow-wrap: anywhere;
+}
+
+.dashboard-ux,
+.dashboard-ux .dashboard-primary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+}
+.dashboard-ux .dashboard-primary,
+.dashboard-ux .dashboard-disclosure,
+.dashboard-ux .dashboard-disclosure > :not(summary),
+.dashboard-ux .dashboard-primary > *,
+.dashboard-ux #section-cohort-ip > * {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.dashboard-ux .dashboard-disclosure {
+  border: 1px solid var(--ux-border);
+  border-radius: .65rem;
+  background: var(--ux-surface);
+}
+.dashboard-disclosure[open] {
+  border-color: color-mix(in srgb, var(--ux-focus) 42%, var(--ux-border));
+}
+.snapshot-line details > summary,
+.dashboard-ux .dashboard-disclosure > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  gap: .3rem .65rem;
+  min-block-size: 2.25rem;
+  padding: .4rem .7rem;
+  border-radius: .55rem;
+  color: var(--ux-text);
+  font-weight: 650;
+  line-height: 1.35;
+  cursor: pointer;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.snapshot-line details > summary::-webkit-details-marker,
+.dashboard-ux .dashboard-disclosure > summary::-webkit-details-marker { display: none; }
+.snapshot-line details > summary::after,
+.dashboard-ux .dashboard-disclosure > summary::after {
+  content: "";
+  flex: none;
+  inline-size: .5rem;
+  block-size: .5rem;
+  margin-inline-start: auto;
+  margin-inline-end: .125rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg) translateY(-20%);
+}
+.snapshot-line details[open] > summary::after,
+.dashboard-ux .dashboard-disclosure[open] > summary::after {
+  transform: rotate(225deg);
+}
+.snapshot-line details > summary:hover,
+.dashboard-ux .dashboard-disclosure > summary:hover {
+  background: color-mix(in srgb, var(--ux-focus) 10%, transparent);
+}
+.dashboard-ux .dashboard-disclosure > summary > :where(h2, h3, p) {
+  min-inline-size: 0;
+  margin: 0;
+}
+.dashboard-ux .dashboard-disclosure > .panel {
+  box-sizing: border-box;
+  margin: .35rem .4rem .4rem;
+  max-inline-size: calc(100% - .8rem);
+}
+.dashboard-ux :where(.dashboard-disclosure, .dashboard-primary, #section-cohort-ip) {
+  scroll-margin-block-start: 5rem;
+}
+
+.dashboard-ux .dashboard-primary :is(.recent-activity-grid, .live-activity-cards) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-inline-size: 0;
+  gap: .6rem;
+}
+.dashboard-ux :where(.dashboard-primary .stat-card, #section-cohort-ip .stat-card) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: clamp(.6rem, 1vw, .85rem);
+}
+.dashboard-ux :where(.dashboard-primary .stat-label, .dashboard-primary .stat-value,
+                     .dashboard-primary .stat-help, #section-cohort-ip .stat-value, #section-cohort-ip h3) {
+  overflow-wrap: anywhere;
+}
+.dashboard-ux .dashboard-primary .stat-value {
+  font-size: clamp(1.125rem, 2.2vw, 1.75rem);
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.dashboard-ux .dashboard-primary .stat-help {
+  margin-block: .25rem 0;
+}
+.dashboard-ux :where(.column-chart-scroll, .table-scroll-wrap) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overscroll-behavior-inline: contain;
+}
+.dashboard-ux .cohort-market-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .3rem .5rem;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-block: .25rem .65rem;
+}
+.dashboard-ux .cohort-market-filter :where(button, select, a) {
+  box-sizing: border-box;
+  min-block-size: 2.25rem;
+  max-inline-size: 100%;
+}
+.dashboard-ux .cohort-market-filter [aria-pressed="true"] {
+  border-color: var(--ux-focus);
+  color: var(--ux-text);
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.dashboard-ux #section-cohort-ip .panel-heading {
+  flex-wrap: wrap;
+  gap: .45rem .75rem;
+}
+.dashboard-ux #section-cohort-ip .heading-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  min-inline-size: 0;
+}
+.dashboard-ux #section-cohort-ip .p2-two-col {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.dashboard-ux #section-cohort-ip .p2-two-col > .card {
+  flex: 1 1 min(100%, 24rem);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.dashboard-ux #section-cohort-ip .table-scroll-wrap {
+  box-sizing: border-box;
+  inline-size: 100%;
+  overflow-x: auto;
+}
+.dashboard-ux #section-cohort-ip .validation-table {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+.dashboard-ux #section-cohort-ip .compact-fin-table :is(th, td) {
+  padding: .35rem .45rem;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.dashboard-ux #section-cohort-ip .compact-fin-table td strong {
+  overflow-wrap: anywhere;
+}
+.snapshot-line :is(summary, a, button):focus-visible,
+.dashboard-ux :is(summary, a, button, select, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--ux-focus);
+  outline-offset: 2px;
+}
+.dashboard-ux :is(.column-chart-scroll, .table-scroll-wrap):focus-visible {
+  outline-offset: -2px;
+}
+
+@media (max-width: 820px) {
+  .dashboard-ux { gap: .55rem; }
+  .dashboard-ux .dashboard-primary { gap: .55rem; }
+  .snapshot-line details > summary,
+  .dashboard-ux .dashboard-disclosure > summary,
+  .dashboard-ux .cohort-market-filter :where(button, select, a) {
+    min-block-size: 2.75rem;
+  }
+  .dashboard-ux .dashboard-primary :is(.recent-activity-grid, .live-activity-cards) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem;
+  }
+  .dashboard-ux #section-cohort-ip .p2-conc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem;
+  }
+}
+@media (max-width: 440px) {
+  .snapshot-line { flex: 1 1 100%; }
+  .snapshot-line .snapshot-meta { flex-basis: 100%; }
+  .dashboard-ux .dashboard-primary .stat-value { font-size: clamp(1rem, 5vw, 1.35rem); }
+  .dashboard-ux #section-cohort-ip .p2-conc-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dashboard-ux #section-cohort-ip .compact-fin-table :is(th, td) {
+    padding-inline: .3rem;
+  }
+}
+@media (max-width: 330px) {
+  .dashboard-ux .dashboard-primary :is(.recent-activity-grid, .live-activity-cards) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-ux :is(.dashboard-disclosure, .column-chart-scroll, .table-scroll-wrap) { scroll-behavior: auto; }
+  .snapshot-line details > summary::after,
+  .dashboard-ux .dashboard-disclosure > summary::after { transition: none; }
+}
+
+
+.deep-cohort-grid [data-deep-market][hidden]{display:none!important}.primary-kpis .stat-value{overflow-wrap:anywhere}.trend-table-disclosure > summary{cursor:pointer;margin:1rem 0 0}.dashboard-title{margin:0}.snapshot-meta [hidden]{display:none!important}
+.dashboard-ux #section-overview .primary-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:720px){.dashboard-ux #section-overview .primary-kpis{grid-template-columns:1fr}}
+
+@media(max-width:600px){
+ .site-header .view-tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); width:100%; overflow:visible }
+ .site-header .view-tabs > .tab-button { min-width:0; white-space:normal; line-height:1.2; padding:7px; min-height:44px }
+ .site-header .dashboard-admin-tab { padding:4px 9px; min-height:34px; font-size:12px }
+ .dashboard-ux .scope-title-wrap { margin-bottom: 0 }
+}
+
+.trend-table-disclosure [hidden]{display:none!important}.trend-table-disclosure [data-trend-table-toggle]{padding:.5rem .85rem;margin-top:1rem;min-height:44px}
+.dashboard-ux #trend-detail-table:not([hidden]){display:block;width:100%;min-width:0;max-width:100%;overflow-x:auto}

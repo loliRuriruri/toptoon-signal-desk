@@ -915,12 +915,23 @@ function bindEvents() {
   els.runAiAnalysis?.addEventListener("click", runAiAnalysis);
 
   document.addEventListener("click", (e) => {
+    const trendTableButton = e.target.closest("[data-trend-table-toggle]");
+    if (trendTableButton) {
+      const detail = document.getElementById("trend-detail-table");
+      if (detail) {
+        detail.hidden = !detail.hidden;
+        trendTableButton.setAttribute("aria-expanded", String(!detail.hidden));
+      }
+      return;
+    }
     const segBtn = e.target.closest("[data-trend-segment]");
     if (segBtn) {
+      const keepFocus = document.activeElement === segBtn;
       state.trendSegment = segBtn.dataset.trendSegment;
       const currentMarket = MARKET_META[state.statsMarket] ? state.statsMarket : "all";
       if (els.sectionTrends) {
         els.sectionTrends.innerHTML = renderTrendSegmentSection(currentMarket);
+        if (keepFocus) els.sectionTrends.querySelector("[data-trend-segment].is-active")?.focus();
         updateSegmentGliders();
         syncColumnChartScrolls();
         triggerCountUpAnimations(els.sectionTrends);
@@ -952,6 +963,8 @@ function bindEvents() {
   });
 
   initMotionPrompt();
+  window.addEventListener("hashchange", revealDashboardAnchor);
+  revealDashboardAnchor();
 }
 
 async function load() {
@@ -1326,6 +1339,16 @@ function syncControls() {
   renderWorkFilter();
 }
 
+function revealDashboardAnchor() {
+  const hash = window.location.hash;
+  if (!/^#section-[a-z-]+$/.test(hash)) return;
+  const target = document.getElementById(hash.slice(1));
+  if (!target) return;
+  const disclosure = target.closest("details.dashboard-disclosure");
+  if (disclosure) disclosure.open = true;
+  requestAnimationFrame(() => target.scrollIntoView({ block: "start" }));
+}
+
 function render() {
   if (!dataset) return;
   els.statsView.hidden = state.view !== "stats";
@@ -1548,7 +1571,7 @@ function renderStatsDashboard() {
         <div class="kpi-card-subgrid">
           ${renderStatCards([
             ["🌐 통합 누적 활동 환산액", `약 ${formatWonBig(cumulativeGrossMid)}`, `🇰🇷 한국 ${formatWonBig(krCumulativeMid)} + 🌏 해외 ${formatWonBig(overseasCumulativeMid)}`, "signal"],
-            ["🌐 관측 누적액 단순 월환산", `월 약 ${formatWonBig(cumulativeMonthlyAvg)}`, `현재 누적 카운터 ÷ ${elapsedMonthLabel} · 3/13 시작 스냅샷 없음`, "neutral"],
+            ["🌐 누적 카운터 기준 월환산", `월 약 ${formatWonBig(cumulativeMonthlyAvg)}`, `현재 누적 카운터 ÷ ${elapsedMonthLabel} · 3/13 시작 스냅샷 없음`, "neutral"],
             ["🌏 해외 누적 대화 비중", overseasCumulativeSharePct == null ? "-" : `${overseasCumulativeSharePct.toFixed(1)}%`, `4개국 누적 대화 중 해외 ${formatNumber(overseasCumulativeChats)}회`, "positive"],
             ["서비스 운영 기간", `${serviceDay}일차 <small class="stat-sub">(${elapsedMonthLabel} 환산)</small>`, `${elapsedDays}일 경과 · 2026.03.13 공개 오픈`, "neutral"]
           ])}
@@ -1558,16 +1581,16 @@ function renderStatsDashboard() {
       <div class="kpi-group-card group-velocity">
         <div class="kpi-group-header">
           <div class="kpi-group-title">
-            <span class="kpi-group-tag tag-velocity">⚡ 최근 일일 속도 관측 (현재 런레이트)</span>
+            <span class="kpi-group-tag tag-velocity">최근 관측 속도 · 가정 환산</span>
             <strong>🌐 4개국 통합 속도 및 시장별 기여 (${allObservation})</strong>
           </div>
         </div>
         <div class="kpi-card-subgrid kpi-scope-split-grid">
           ${renderStatCards([
-            ["🌐 통합 최근 월환산 활동액", recentAllMarketMid ? `월 약 ${formatWonBig(recentAllMarketMid)}` : "-", recentAllMarketMid ? `${formatWonBig(recentAllMarketLow)}–${formatWonBig(recentAllMarketHigh)} · ${allObservation}` : "시장별 델타 수집 대기", "signal"],
+            ["🌐 최근 관측 속도 기준 월환산", recentAllMarketMid ? `월 약 ${formatWonBig(recentAllMarketMid)}` : "-", recentAllMarketMid ? `${formatWonBig(recentAllMarketLow)}–${formatWonBig(recentAllMarketHigh)} · ${allObservation}` : "시장별 델타 수집 대기", "signal"],
             ["🇰🇷 한국 최근 월환산 활동액", krRecentMid ? `월 약 ${formatWonBig(krRecentMid)}` : "-", krShareOfRecentPct == null ? "한국 델타 수집 대기" : `통합 최근 속도의 ${krShareOfRecentPct.toFixed(1)}% · ${krObservation}`, "positive"],
             ["🌏 해외 합산 월환산 활동액", overseasRecentMid ? `월 약 ${formatWonBig(overseasRecentMid)}` : "-", krShareOfRecentPct == null ? "해외 델타 수집 대기" : `통합 최근 속도의 ${(100 - krShareOfRecentPct).toFixed(1)}% · 공통 단가 적용`, "neutral"],
-            ["🇰🇷 한국 9억 가정 대비", benchmarkRatioPct == null ? "-" : `${benchmarkRatioPct.toFixed(1)}%`, `월 9억 목표 대비 현재 한국 속도 (${krRecentMid ? formatWonBig(krRecentMid) : "-"})`, "warning"]
+            ["🇰🇷 한국 9억 가정 대비", benchmarkRatioPct == null ? "-" : `${benchmarkRatioPct.toFixed(1)}%`, `월 9억 가정 대비 한국 환산액 (${krRecentMid ? formatWonBig(krRecentMid) : "-"})`, "warning"]
           ])}
         </div>
         <div class="kpi-scope-footnote">
@@ -4419,7 +4442,7 @@ function computeDailyMetrics(market = "all") {
 }
 
 function formatDiffBadge(diff, rate, unit = "") {
-  if (diff == null || rate == null) return "<span class=wow-tag>비교 미확인</span>";
+  if (diff == null || rate == null) return '<span class="wow-tag">비교 불가</span>';
   const d = Number(diff || 0);
   const r = Number(rate || 0);
   const isUp = r >= 0;
@@ -4760,7 +4783,7 @@ function computeGrowthStatus(weeklyMetrics, dailyMetrics) {
     return {
       status: "🟡 정체",
       code: "stable",
-      sub: `이전 관측 구간 비교 ${wowChatsFormatted} (부분 집계 포함)`,
+      sub: `최근 주간 활동 ${wowChatsFormatted} (±5% 횡보)`,
       summary: "대화 활동량이 안정적인 범위 내에서 유지되며 차기 모멘텀을 모색 중입니다."
     };
   } else {
@@ -4774,117 +4797,23 @@ function computeGrowthStatus(weeklyMetrics, dailyMetrics) {
 }
 
 function renderLiveActivitySection(market) {
-  const meta = MARKET_META[market] || MARKET_META.all;
-  const daily = computeDailyMetrics(market);
-  const weekly = computeWeeklyMetrics(market);
-  const monthly = computeMonthlyMetrics(market);
-  const status = computeGrowthStatus(weekly, daily);
-
-  const todayRow = daily[daily.length - 1] || { views: 0, chats: 0 };
-  const yesterdayRow = daily[daily.length - 2] || { views: 0, chats: 0 };
-
-  const comparableDays = Date.parse(todayRow.date) - Date.parse(yesterdayRow.date) === 86400000;
-  const todayViewsDiff = comparableDays ? todayRow.views - yesterdayRow.views : null;
-  const todayViewsChange = comparableDays && yesterdayRow.views > 0
-    ? (((todayRow.views / yesterdayRow.views) - 1) * 100).toFixed(1)
-    : null;
-  const todayChatsDiff = comparableDays ? todayRow.chats - yesterdayRow.chats : null;
-  const todayChatsChange = comparableDays && yesterdayRow.chats > 0
-    ? (((todayRow.chats / yesterdayRow.chats) - 1) * 100).toFixed(1)
-    : null;
-
-  const thisWeek = weekly[weekly.length - 1] || { views: 0, chats: 0, week: "W45", label: "" };
-  const prevWeek = weekly[weekly.length - 2] || thisWeek;
-  const weekViewsDiff = thisWeek.viewsDiffMtd != null ? thisWeek.viewsDiffMtd : (thisWeek.views - prevWeek.views);
-  const weekViewsRate = thisWeek.mtdWoWViews != null ? thisWeek.mtdWoWViews : thisWeek.wowViews;
-  const weekChatsDiff = thisWeek.chatsDiffMtd != null ? thisWeek.chatsDiffMtd : (thisWeek.chats - prevWeek.chats);
-  const weekChatsRate = thisWeek.mtdWoWChats != null ? thisWeek.mtdWoWChats : thisWeek.wowChats;
-
-  const thisMonth = monthly[monthly.length - 1] || { views: 0, chats: 0, month: "11월 MTD", days: 7, dailyAvg: 0 };
-  const intensity = (todayRow.views / Math.max(todayRow.chats, 1)).toFixed(1);
-
-  return `
-    <div class="activity-status-banner ${status.code}">
-      <div class="status-badge-lg">
-        <span class="live-pulse"></span>
-        <strong>${status.status}</strong>
-      </div>
-      <div class="status-banner-text">
-        <strong>${escapeHtml(meta.label)} 트래픽 진단: ${escapeHtml(status.sub)}</strong>
-        <p>${escapeHtml(status.summary)}</p>
-      </div>
-      <div class="status-snapshot-tag">
-        <span class="tier-pill tier-observed">OBSERVED</span>
-        <small>Worker 마지막 관측 ${escapeHtml(getWorkerFreshnessMeta().observedDate || "미확인")}</small>
-      </div>
-    </div>
-
-    <div class="stats-grid live-activity-cards">
-      <!-- Card 1: TODAY -->
-      <article class="stat-card tone-positive has-popover" style="--stagger-idx: 0;">
-        <div class="card-head-row">
-          <span class="stat-label">최근 대화 활동 (관측일 기준)</span>
-          <span class="tier-pill tier-partial" title="선택된 관측 구간의 부분 집계">부분 관측</span>
-        </div>
-        <strong class="stat-value" data-count-val="${todayRow.views}" data-count-prefix="+">+${formatNumber(todayRow.views)}</strong>
-        <p class="stat-help">전일 대비 ${formatDiffBadge(todayViewsDiff, todayViewsChange, "회")}</p>
-        <div class="card-sub-metric">
-          <span>대화 참여 <b>+${formatNumber(todayRow.chats)}회</b> (${formatDiffBadge(todayChatsDiff, todayChatsChange, "회")})</span>
-        </div>
-        <div class="card-caption-tip" title="탑툰챗 공개 API의 viewCount 누적값 변화입니다.">
-          ℹ️ ${todayRow.date || "Today"} 실측 (전일 대비 증감량 반영)
-        </div>
-      </article>
-
-      <!-- Card 2: THIS WEEK -->
-      <article class="stat-card tone-positive" style="--stagger-idx: 1;">
-        <div class="card-head-row">
-          <span class="stat-label">이번 주 대화 활동 (${escapeHtml(thisWeek.week)})</span>
-          <span class="tier-pill tier-observed">OBSERVED</span>
-        </div>
-        <strong class="stat-value" data-count-val="${thisWeek.views}" data-count-prefix="+">+${formatCompact(thisWeek.views)}</strong>
-        <p class="stat-help">전주 대비 ${formatDiffBadge(weekViewsDiff, weekViewsRate, "회")}</p>
-        <div class="card-sub-metric">
-          <span>대화 참여 <b>+${formatCompact(thisWeek.chats)}회</b> (${formatDiffBadge(weekChatsDiff, weekChatsRate, "회")})</span>
-        </div>
-        <div class="card-caption-tip" title="동일 일수 기준 직전 주 비교 결과입니다.">
-          ℹ️ ${escapeHtml(thisWeek.week)} ${thisWeek.isMTD ? "진행 중 (MTD)" : "집계"} · ${escapeHtml(thisWeek.label)}
-        </div>
-      </article>
-
-      <!-- Card 3: THIS MONTH -->
-      <article class="stat-card tone-signal" style="--stagger-idx: 2;">
-        <div class="card-head-row">
-          <span class="stat-label">이번 달 대화 활동 (${escapeHtml(thisMonth.month)})</span>
-          <span class="tier-pill tier-observed">OBSERVED</span>
-        </div>
-        <strong class="stat-value" data-count-val="${thisMonth.views}" data-count-prefix="+">+${formatCompact(thisMonth.views)}</strong>
-        <p class="stat-help">전월 대비 ${formatDiffBadge(thisMonth.viewsDiff, thisMonth.momViews, "회")}</p>
-        <div class="card-sub-metric">
-          <span>대화 참여 <b>+${formatCompact(thisMonth.chats)}회</b> (${formatDiffBadge(thisMonth.chatsDiff, thisMonth.momChats, "회")})</span>
-        </div>
-        <div class="card-caption-tip" title="전월 동기간 동일 일수 기준 실측 집계입니다.">
-          ℹ️ ${escapeHtml(thisMonth.month)} (${thisMonth.days}일간 실측 · 일평균 ${formatCompact(thisMonth.dailyAvg)})
-        </div>
-      </article>
-
-      <!-- Card 4: ACTIVITY INTENSITY -->
-      <article class="stat-card tone-neutral" style="--stagger-idx: 3;">
-        <div class="card-head-row">
-          <span class="stat-label">참여당 활동 강도 (INTENSITY)</span>
-          <span class="tier-pill tier-derived">DERIVED</span>
-        </div>
-        <strong class="stat-value">${intensity}회</strong>
-        <p class="stat-help">대화 활동수 ÷ 대화 참여수</p>
-        <div class="card-sub-metric">
-          <span>공개 두 카운터의 1인 참여 환산 비율</span>
-        </div>
-        <div class="card-caption-tip" title="공개 두 카운터의 비율이며 실제 고유 이용자당 메시지 수와 동일하지 않을 수 있습니다.">
-          ℹ️ 공개 지표 비율 강도
-        </div>
-      </article>
-    </div>
-  `;
+  const totals = statsMarketTotals(market);
+  const marketKeys = market === "all" ? MARKET_ORDER : [market];
+  const rows = Array.isArray(dailyRollupData?.direct_daily) ? dailyRollupData.direct_daily : [];
+  const row = rows.filter(r => typeof r.date === "string" && Number(r.interval_count) > 0).sort((a,b) => a.date.localeCompare(b.date)).at(-1);
+  const sum = (kind) => {
+    if (!row) return null;
+    const values = marketKeys.map(m => row[m + "_" + kind + "_delta"]);
+    return values.every(v => typeof v === "number" && Number.isFinite(v)) ? values.reduce((a,b) => a+b,0) : null;
+  };
+  const date = row ? row.date : "확인되지 않음";
+  const coverage = row ? date + " · 관측 구간 " + row.interval_count + "개 · 24시간 전체 아님" : "직접 관측 없음";
+  const display = n => n == null ? "미확인" : (n > 0 ? "+" : "") + formatNumber(n) + "회";
+  return `<div class="stats-grid live-activity-cards primary-kpis">
+    <article class="stat-card"><span class="stat-label">공개 대화 증가</span><strong class="stat-value">${escapeHtml(display(sum("chats")))}</strong><p class="stat-help">${escapeHtml(coverage)}</p></article>
+    <article class="stat-card"><span class="stat-label">공개 조회 증가</span><strong class="stat-value">${escapeHtml(display(sum("views")))}</strong><p class="stat-help">${escapeHtml(coverage)}</p></article>
+    <article class="stat-card"><span class="stat-label">캐릭터 수</span><strong class="stat-value">${dataset ? formatNumber(totals.characters) : "미확인"}</strong><p class="stat-help">${dataset ? (market === "all" ? "통합 중복 제거 · 지역 등록 " + formatNumber(totals.localeRecords) + "건" : "선택 시장 등록 건수") : "카탈로그 없음"}</p></article>
+  </div>`;
 }
 
 function renderTrendSegmentSection(market) {
@@ -4903,23 +4832,25 @@ function renderTrendSegmentSection(market) {
         <div class="chart-card">
           <div class="chart-heading">
             <div>
-              <h3>${escapeHtml(meta.label)} 주간 대화 활동 추이 (Weekly Conversation Activity)</h3>
-              <p class="stat-help">주간 단위 실측 증가량 추이 · 최근 ${weekly.length}주간 론칭 → 확장 → 안정 성장 흐름 관측</p>
+              <h3>${escapeHtml(meta.label)} 주간 공개 조회 추이</h3>
+              <p class="stat-help">막대는 공개 조회 증가, 위 숫자는 직전 주 대비 조회 변화입니다. 관측기간이 다르면 비교하지 않습니다.</p>
             </div>
             <span class="sample-badge">최근 ${weekly.length}주 (${weekly[0]?.week || "W28"} ~ ${weekly[weekly.length - 1]?.week || "W47"})</span>
           </div>
 
-          <div class="weekly-bar-chart column-chart-scroll" data-chart-scroll-id="weekly-trend-chart">
+          <div class="weekly-bar-chart column-chart-scroll" data-chart-scroll-id="weekly-trend-chart" tabindex="0" role="region" aria-label="주간 공개 조회 추세">
             ${weekly.map((w, idx) => {
               const height = Math.max(8, Math.round((w.views / maxVal) * 100));
               const isLatest = idx === weekly.length - 1;
-              const wowChatsVal = w.mtdWoWChats != null ? w.mtdWoWChats : w.wowChats;
-              const isUp = Number(wowChatsVal) >= 0;
+              const wowViewsChart = w.wowViews;
+              const prior = idx > 0 ? weekly[idx - 1] : null;
+              const canCompare = w.days === 7 && prior?.days === 7 && Number(w.week.slice(1)) - Number(prior.week.slice(1)) === 1;
+              const isUp = Number(wowViewsChart) >= 0;
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}">${isUp ? "+" : ""}${wowChatsVal}%</span>
+                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}">${canCompare && wowViewsChart != null ? (isUp ? "+" : "") + wowViewsChart + "%" : "—"}</span>
                   <div class="weekly-track">
-                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${w.week}: 활동 ${formatNumber(w.views)}회 / 참여 ${formatNumber(w.chats)}회`)}"></span>
+                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${w.week}: 활동 ${formatNumber(w.views)}회 / 대화 ${formatNumber(w.chats)}회`)}"></span>
                   </div>
                   <strong class="weekly-label">${escapeHtml(w.week)}</strong>
                   <small class="weekly-period">${escapeHtml(w.label.slice(0, 5))}</small>
@@ -4928,22 +4859,24 @@ function renderTrendSegmentSection(market) {
             }).join("")}
           </div>
 
-          <div class="table-wrap" style="margin-top:16px;">
+          <div class="trend-table-disclosure"><button type="button" class="ghost-button" data-trend-table-toggle aria-expanded="false" aria-controls="trend-detail-table">기간별 상세표</button><div class="table-wrap" id="trend-detail-table" role="region" aria-label="기간별 상세표" tabindex="0" hidden style="margin-top:16px;">
             <table class="trend-data-table">
               <thead>
                 <tr>
                   <th scope="col">주차</th>
                   <th scope="col">기간</th>
-                  <th scope="col">대화 활동수 (Activity)</th>
-                  <th scope="col">WoW 증감 (활동)</th>
-                  <th scope="col">대화 참여수 (Participants)</th>
-                  <th scope="col">WoW 증감 (참여)</th>
-                  <th scope="col">참여당 활동 강도</th>
+                  <th scope="col">공개 조회 증가</th>
+                  <th scope="col">전주 대비 조회</th>
+                  <th scope="col">공개 대화 증가</th>
+                  <th scope="col">전주 대비 대화</th>
+                  <th scope="col">조회 ÷ 대화</th>
                   <th scope="col">핵심 이벤트 / 진단</th>
                 </tr>
               </thead>
               <tbody>
-                ${weekly.slice().reverse().map((w, idx) => {
+                ${weekly.slice().reverse().map((w, idx, arr) => {
+                  const prior = arr[idx+1];
+                  const canCompare = w.days === 7 && prior?.days === 7 && Number(w.week.slice(1)) - Number(prior.week.slice(1)) === 1;
                   const viewsDiffVal = w.viewsDiffMtd != null ? w.viewsDiffMtd : w.viewsDiff;
                   const wowViewsVal = w.mtdWoWViews != null ? w.mtdWoWViews : w.wowViews;
                   const chatsDiffVal = w.chatsDiffMtd != null ? w.chatsDiffMtd : w.chatsDiff;
@@ -4953,9 +4886,9 @@ function renderTrendSegmentSection(market) {
                       <td><strong>${escapeHtml(w.week)}${w.isMTD ? " (MTD)" : ""}</strong></td>
                       <td>${escapeHtml(w.label)}</td>
                       <td>+${formatNumber(w.views)}</td>
-                      <td>${formatDiffBadge(viewsDiffVal, wowViewsVal, "회")}</td>
+                      <td>${formatDiffBadge(canCompare ? viewsDiffVal : null, wowViewsVal, "회")}</td>
                       <td>+${formatNumber(w.chats)}</td>
-                      <td>${formatDiffBadge(chatsDiffVal, wowChatsVal, "회")}</td>
+                      <td>${formatDiffBadge(canCompare ? chatsDiffVal : null, wowChatsVal, "회")}</td>
                       <td>${escapeHtml(w.intensity)}회</td>
                       <td>${renderWeeklyEventDetails(w, "정상 가동")}</td>
                     </tr>
@@ -4963,7 +4896,7 @@ function renderTrendSegmentSection(market) {
                 }).join("")}
               </tbody>
             </table>
-          </div>
+          </div></div>
         </div>
       </div>
     `;
@@ -4977,24 +4910,25 @@ function renderTrendSegmentSection(market) {
           <div class="chart-heading">
             <div>
               <h3>${escapeHtml(meta.label)} 일간 대화 활동 추이 (Daily Conversation Activity)</h3>
-              <p class="stat-help">일일 실측 활동량(Views Delta) 및 전일 대비(DoD) 변동 추이 · 7일 이동평균선(MA)</p>
+              <p class="stat-help">관측일별 공개 조회 증가 · 비교할 수 없는 날은 비워 둡니다.</p>
             </div>
             <span class="sample-badge">최근 14일</span>
           </div>
 
-          <div class="weekly-bar-chart daily-styled-bar-chart column-chart-scroll" data-chart-scroll-id="daily-trend-chart">
+          <div class="weekly-bar-chart daily-styled-bar-chart column-chart-scroll" data-chart-scroll-id="daily-trend-chart" tabindex="0" role="region" aria-label="일간 공개 조회 추세">
             ${recentDaily.map((d, idx) => {
               const height = Math.max(8, Math.round((d.views / maxDailyViews) * 100));
               const isLatest = idx === recentDaily.length - 1;
               const prev = idx > 0 ? recentDaily[idx - 1] : null;
-              const dodNum = prev ? (((d.views / Math.max(prev.views, 1)) - 1) * 100).toFixed(1) : "0.0";
+              const valid = prev && Date.parse(d.date) - Date.parse(prev.date) === 86400000 && prev.views > 0 && ![d.date,prev.date].some(date => dailyRollupData?.direct_daily?.some(row => row.date === date && row.interval_count > 0));
+              const dodNum = valid ? (((d.views / prev.views) - 1) * 100).toFixed(1) : null;
               const isUp = Number(dodNum) >= 0;
               const dateParts = d.date.split("-");
               const shortDate = `${dateParts[1]}.${dateParts[2]}`;
               const dayOfWeek = d.label.includes("(") ? d.label.slice(d.label.indexOf("(")) : "";
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}" title="전일 대비">${isUp ? "+" : ""}${dodNum}%</span>
+                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}" title="전일 대비">${dodNum == null ? "—" : (isUp ? "+" : "") + dodNum + "%"}</span>
                   <div class="weekly-track">
                     <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${d.date}: 활동 +${formatNumber(d.views)}회 / 참여 +${formatNumber(d.chats)}회 / 7D평균 +${formatNumber(d.ma7Views)}회`)}"></span>
                   </div>
@@ -5005,30 +4939,31 @@ function renderTrendSegmentSection(market) {
             }).join("")}
           </div>
 
-          <div class="table-wrap" style="margin-top:16px;">
+          <div class="trend-table-disclosure"><button type="button" class="ghost-button" data-trend-table-toggle aria-expanded="false" aria-controls="trend-detail-table">기간별 상세표</button><div class="table-wrap" id="trend-detail-table" role="region" aria-label="기간별 상세표" tabindex="0" hidden style="margin-top:16px;">
             <table class="trend-data-table">
               <thead>
                 <tr>
                   <th scope="col">일자</th>
-                  <th scope="col">대화 활동수 (Views Delta)</th>
-                  <th scope="col">DoD 증감 (활동)</th>
-                  <th scope="col">대화 참여수 (Chats Delta)</th>
-                  <th scope="col">DoD 증감 (참여)</th>
-                  <th scope="col">7D 이동평균 (활동)</th>
-                  <th scope="col">참여당 활동 강도</th>
+                  <th scope="col">공개 조회 증가</th>
+                  <th scope="col">전일 대비 조회</th>
+                  <th scope="col">공개 대화 증가</th>
+                  <th scope="col">전일 대비 대화</th>
+                  <th scope="col">최근 관측 구간 조회 평균</th>
+                  <th scope="col">조회 ÷ 대화</th>
                   <th scope="col">특이사항</th>
                 </tr>
               </thead>
               <tbody>
                 ${daily.slice().reverse().map((d, idx, arr) => {
                   const prev = idx < arr.length - 1 ? arr[idx + 1] : null;
-                  const viewsDiff = prev ? d.views - prev.views : 0;
+                  const comparable = prev && Date.parse(d.date) - Date.parse(prev.date) === 86400000 && ![d.date,prev.date].some(date => dailyRollupData?.direct_daily?.some(row => row.date === date && row.interval_count > 0));
+                  const viewsDiff = comparable && prev.views > 0 ? d.views - prev.views : null;
                   const dodViewsRate = prev ? (((d.views / Math.max(prev.views, 1)) - 1) * 100).toFixed(1) : "0.0";
-                  const chatsDiff = prev ? d.chats - prev.chats : 0;
+                  const chatsDiff = comparable && prev.chats > 0 ? d.chats - prev.chats : null;
                   const dodChatsRate = prev ? (((d.chats / Math.max(prev.chats, 1)) - 1) * 100).toFixed(1) : "0.0";
                   const intensity = (d.views / Math.max(d.chats, 1)).toFixed(1);
                   let note = "정상 집계";
-                  if (idx === 0) note = "🟢 Today 진행 중";
+                  if (idx === 0) note = "최신 관측일";
                   else if (Number(dodViewsRate) > 20) note = "⚡ 활동 급상승";
                   else if (Number(dodViewsRate) < -15) note = "조정/주말 구간";
                   return `
@@ -5046,7 +4981,7 @@ function renderTrendSegmentSection(market) {
                 }).join("")}
               </tbody>
             </table>
-          </div>
+          </div></div>
         </div>
       </div>
     `;
@@ -5058,24 +4993,24 @@ function renderTrendSegmentSection(market) {
         <div class="chart-card">
           <div class="chart-heading">
             <div>
-              <h3>${escapeHtml(meta.label)} 월별 대화 활동 추이 (Monthly Conversation Activity)</h3>
-              <p class="stat-help">2026년 3월 공식 출시부터 ${escapeHtml(latestMonth.month)}까지 전체 월별 활동량 추이</p>
+              <h3>${escapeHtml(meta.label)} 월별 공개 활동 참고 이력</h3>
+              <p class="stat-help">2026년 3월 공식 출시부터 ${escapeHtml(latestMonth.month)}까지 기존 월별 자료 범위</p>
             </div>
             <span class="sample-badge">2026.03 ~ ${escapeHtml(latestMonth.month)} (${monthly.length}개월)</span>
           </div>
 
-          <div class="weekly-bar-chart monthly-styled-bar-chart column-chart-scroll" data-chart-scroll-id="monthly-trend-chart">
+          <div class="weekly-bar-chart monthly-styled-bar-chart column-chart-scroll" data-chart-scroll-id="monthly-trend-chart" tabindex="0" role="region" aria-label="월간 공개 조회 추세">
             ${monthly.map((m, idx) => {
               const height = Math.max(8, Math.round((m.views / maxMonthlyViews) * 100));
               const isLatest = idx === monthly.length - 1;
               const isUp = Number(m.momChats) >= 0;
-              const badgeText = idx === 0 ? "🚀 론칭" : `${isUp ? "+" : ""}${m.momChats}%`;
+              const badgeText = idx === 0 ? "🚀 론칭" : m.isMTD || monthly[idx-1]?.isMTD ? "부분" : `${isUp ? "+" : ""}${m.momChats}%`;
               const monthLabel = m.month.slice(5) + (m.isMTD ? " MTD" : "월");
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
                   <span class="weekly-wow-badge ${isUp || idx === 0 ? "is-up" : "is-down"}">${badgeText}</span>
                   <div class="weekly-track">
-                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${m.month}: 활동 ${formatNumber(m.views)}회 / 참여 ${formatNumber(m.chats)}회 / 일평균 ${formatNumber(m.dailyAvg)}회`)}"></span>
+                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${m.month}: 활동 ${formatNumber(m.views)}회 / 대화 ${formatNumber(m.chats)}회 / 일평균 ${formatNumber(m.dailyAvg)}회`)}"></span>
                   </div>
                   <strong class="weekly-label">${escapeHtml(monthLabel)}</strong>
                   <small class="weekly-period">${formatCompact(m.views)}</small>
@@ -5084,16 +5019,16 @@ function renderTrendSegmentSection(market) {
             }).join("")}
           </div>
 
-          <div class="table-wrap" style="margin-top:16px;">
+          <div class="trend-table-disclosure"><button type="button" class="ghost-button" data-trend-table-toggle aria-expanded="false" aria-controls="trend-detail-table">기간별 상세표</button><div class="table-wrap" id="trend-detail-table" role="region" aria-label="기간별 상세표" tabindex="0" hidden style="margin-top:16px;">
             <table class="trend-data-table">
               <thead>
                 <tr>
                   <th scope="col">월 (Month)</th>
                   <th scope="col">집계 일수</th>
-                  <th scope="col">대화 활동수 (Activity)</th>
-                  <th scope="col">MoM 증감 (활동)</th>
-                  <th scope="col">대화 참여수 (Participants)</th>
-                  <th scope="col">MoM 증감 (참여)</th>
+                  <th scope="col">공개 조회 증가</th>
+                  <th scope="col">전월 대비 조회</th>
+                  <th scope="col">공개 대화 증가</th>
+                  <th scope="col">전월 대비 대화</th>
                   <th scope="col">일평균 활동</th>
                   <th scope="col">주요 마일스톤 및 특이사항</th>
                 </tr>
@@ -5106,9 +5041,9 @@ function renderTrendSegmentSection(market) {
                       <td><strong>${escapeHtml(m.month)}</strong></td>
                       <td>${m.days}일</td>
                       <td>+${formatNumber(m.views)}</td>
-                      <td>${isLaunch ? `<span class="wow-tag is-up">🚀 론칭</span>` : formatDiffBadge(m.viewsDiff, m.momViews, "회")}</td>
+                      <td>${isLaunch ? `<span class="wow-tag is-up">🚀 론칭</span>` : formatDiffBadge(m.isMTD ? null : m.viewsDiff, m.momViews, "회")}</td>
                       <td>+${formatNumber(m.chats)}</td>
-                      <td>${isLaunch ? `<span class="wow-tag is-up">🚀 론칭</span>` : formatDiffBadge(m.chatsDiff, m.momChats, "회")}</td>
+                      <td>${isLaunch ? `<span class="wow-tag is-up">🚀 론칭</span>` : formatDiffBadge(m.isMTD ? null : m.chatsDiff, m.momChats, "회")}</td>
                       <td>+${formatNumber(m.dailyAvg)}</td>
                       <td>${escapeHtml(m.note || "")}</td>
                     </tr>
@@ -5116,7 +5051,7 @@ function renderTrendSegmentSection(market) {
                 }).join("")}
               </tbody>
             </table>
-          </div>
+          </div></div>
         </div>
       </div>
     `;
@@ -5125,17 +5060,17 @@ function renderTrendSegmentSection(market) {
   return `
     <div class="panel-heading compact-heading">
       <div>
-        <p class="section-kicker">02 · TRENDS & COMPARISONS</p>
-        <h2>일간 / 주간 / 월간 추세 중심 분석</h2>
+        <p class="section-kicker">일 · 주 · 월</p>
+        <h2>기간별 활동 추세</h2>
       </div>
-      <div class="segment-nav" role="tablist">
+      <div class="segment-nav" role="group" aria-label="관측 단위">
         <div class="segment-glider"></div>
-        <button type="button" class="segment-btn${currentSeg === "week" ? " is-active" : ""}" data-trend-segment="week">주간 (WEEK)</button>
-        <button type="button" class="segment-btn${currentSeg === "day" ? " is-active" : ""}" data-trend-segment="day">일간 (DAY)</button>
-        <button type="button" class="segment-btn${currentSeg === "month" ? " is-active" : ""}" data-trend-segment="month">월간 (MONTH)</button>
+        <button type="button" class="segment-btn${currentSeg === "week" ? " is-active" : ""}" aria-pressed="${currentSeg === "week"}" data-trend-segment="week">주간</button>
+        <button type="button" class="segment-btn${currentSeg === "day" ? " is-active" : ""}" aria-pressed="${currentSeg === "day"}" data-trend-segment="day">일간</button>
+        <button type="button" class="segment-btn${currentSeg === "month" ? " is-active" : ""}" aria-pressed="${currentSeg === "month"}" data-trend-segment="month">월간</button>
       </div>
     </div>
-    <p class="section-note">투자 모니터링에 가장 적합한 <strong>주간(WEEK)</strong>이 기본 뷰입니다. 상단 세그먼트 전환으로 일간 노이즈 제거 뷰와 월간 누적 추세를 즉시 탐색할 수 있습니다.</p>
+    <p class="section-note">과거 구간은 외부 Worker와 일부 시장별 추정치를 포함합니다. 중간 공백은 0으로 채우지 않으며, 부분 관측끼리의 증감은 성장률로 해석하지 마세요.</p>
     ${viewHtml}
   `;
 }
@@ -5195,7 +5130,7 @@ function renderMarketsAndMultiSection(market) {
       name: "한국",
       flag: "🇰🇷",
       val: `+${formatCompact(latestWeek.kr)} / 주`,
-      sub: `WoW ${latestWeek.wowKr >= 0 ? "+" : ""}${latestWeek.wowKr}% · 본진 활동`,
+      sub: `과거 비교 참고 · 본진 활동`,
       color: "#38bdf8"
     },
     {
@@ -5203,7 +5138,7 @@ function renderMarketsAndMultiSection(market) {
       name: "日本",
       flag: "🇯🇵",
       val: `+${formatCompact(latestWeek.jp)} / 주`,
-      sub: `WoW ${latestWeek.wowJp >= 0 ? "+" : ""}${latestWeek.wowJp}% · 해외 1위 주력 시장`,
+      sub: `과거 비교 참고 · 해외 1위 주력 시장`,
       color: "#f43f5e"
     },
     {
@@ -5211,7 +5146,7 @@ function renderMarketsAndMultiSection(market) {
       name: "台灣",
       flag: "🇹🇼",
       val: `+${formatCompact(latestWeek.tw)} / 주`,
-      sub: `WoW ${latestWeek.wowTw >= 0 ? "+" : ""}${latestWeek.wowTw}% · 중화권 안정 기여`,
+      sub: `과거 비교 참고 · 중화권 안정 기여`,
       color: "#10b981"
     },
     {
@@ -5219,7 +5154,7 @@ function renderMarketsAndMultiSection(market) {
       name: "Global",
       flag: "🌍",
       val: `+${formatCompact(latestWeek.global)} / 주`,
-      sub: `WoW ${latestWeek.wowGl >= 0 ? "+" : ""}${latestWeek.wowGl}% · 영문권 트랙션`,
+      sub: `과거 비교 참고 · 영문권 트랙션`,
       color: "#a855f7"
     }
   ] : [
@@ -5261,7 +5196,7 @@ function renderMarketsAndMultiSection(market) {
     flag: "🌏",
     name: "해외 합산 활동량",
     val: `+${formatCompact(latestOverseas)} / 주`,
-    sub: `해외가 국내(${formatCompact(latestWeek.kr)}) ${latestOverseas > latestWeek.kr ? "초과" : "점유"} (WoW ${overseasWoW >= 0 ? "+" : ""}${overseasWoW}%)`,
+    sub: `해외가 국내(${formatCompact(latestWeek.kr)}) ${latestOverseas > latestWeek.kr ? "초과" : "점유"} (과거 비교 참고)`,
     badge: latestOverseas > latestWeek.kr ? "국내 초과" : "해외 비중",
     color: "#f59e0b"
   } : {
@@ -5281,6 +5216,7 @@ function renderMarketsAndMultiSection(market) {
   }).filter((b) => (b.badges || []).includes("multi"));
 
   return `
+    <p class="stat-help deep-market-evidence">시장별 일부 과거 값에는 추정치가 포함됩니다. Worker MULTI 마지막 관측일: ${escapeHtml(getWorkerFreshnessMeta().observedDate || "미확인")}. 이후는 미관측이며 0건을 뜻하지 않습니다.</p>
     <div class="panel-heading compact-heading">
       <div>
         <p class="section-kicker">04 · MARKETS & MULTI IMPACT</p>
@@ -5502,7 +5438,11 @@ function renderAnalyticalSignalsSection(market) {
   const analytics = (typeof window !== "undefined" ? window.TOPTOON_ANALYTICS : null) || (typeof globalThis !== "undefined" ? globalThis.TOPTOON_ANALYTICS : null);
 
   const workerDaily = statsData?.site_traction?.daily || [];
-  const workerAnchor = workerDaily.length ? workerDaily[workerDaily.length - 1].date : null;
+  const workerAnchor = workerDaily.map(r => r.date).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d || "")).sort().at(-1) || null;
+  const workerCount = (v) => v == null || v === "" || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v);
+  const covered = (rows, expectedDays, keys, field) => Boolean(workerAnchor) && rows.length === expectedDays
+    && new Set(rows.map(r => r.date)).size === expectedDays
+    && rows.every(r => keys.every(m => workerCount(r[m + "_" + field]) != null));
   const directDailyRows = dailyRollupData?.direct_daily || [];
   const refToday = statsData?.freshness?.calendar_windows?.single30d?.endDate
     || dataset?.freshness?.observed_date
@@ -5537,12 +5477,12 @@ function renderAnalyticalSignalsSection(market) {
   const priorM7Chats = winPriorM7Start ? wSumFor(calPriorM7Rows, "delta", marketKeys) : 0;
   const last7Multi = winLast7Start ? wSumFor(calLast7Rows, "delta_nonchar", marketKeys) : 0;
 
-  const avg7Chats = Math.round(last7Chats / Math.max(calLast7Rows.length, 1));
-  const avg30Chats = Math.round(last30Chats / Math.max(calLast30Rows.length, 1));
-  const avg7Multi = Math.round(last7Multi / Math.max(calLast7Rows.length, 1));
+  const avg7Chats = covered(calLast7Rows, 7, marketKeys, "delta") ? Math.round(last7Chats / 7) : null;
+  const avg30Chats = covered(calLast30Rows, 30, marketKeys, "delta") ? Math.round(last30Chats / 30) : null;
+  const avg7Multi = covered(calLast7Rows, 7, marketKeys, "delta_nonchar") ? Math.round(last7Multi / 7) : null;
   const chatsDiff7 = last7Chats - prev7Chats;
-  const chatsRate7 = prev7Chats > 0 ? (((last7Chats / prev7Chats) - 1) * 100).toFixed(1) : "0.0";
-  const chatsMomRate = priorM7Chats > 0 ? (((last7Chats / priorM7Chats) - 1) * 100).toFixed(1) : null;
+  const chatsRate7 = covered(calLast7Rows, 7, marketKeys, "delta") && covered(calPrev7Rows, 7, marketKeys, "delta") && prev7Chats > 0 ? (((last7Chats / prev7Chats) - 1) * 100).toFixed(1) : null;
+  const chatsMomRate = covered(calLast7Rows, 7, marketKeys, "delta") && covered(calPriorM7Rows, 7, marketKeys, "delta") && priorM7Chats > 0 ? (((last7Chats / priorM7Chats) - 1) * 100).toFixed(1) : null;
 
   // Overseas / Total vs Overseas / KR 분리 계산 (동일 달력 7D 창)
   const krW7 = wSumFor(calLast7Rows, "delta", ["kr"]);
@@ -5591,8 +5531,8 @@ function renderAnalyticalSignalsSection(market) {
   const spanSummary = analytics?.computeDirect30dSpanSummary
     ? analytics.computeDirect30dSpanSummary(directDailyRows, { windowDays: 30, referenceToday: refToday, market })
     : null;
-  const combinedFresh = analytics?.combineFreshnessStatus
-    ? analytics.combineFreshnessStatus([calWin30?.status || "LIVE", workerFresh.stale ? "STALE" : "LIVE"])
+  const combinedFresh = !calWin30?.observedDays ? "STALE" : !workerAnchor ? "PARTIAL" : analytics?.combineFreshnessStatus
+    ? analytics.combineFreshnessStatus([calWin30?.status || "STALE", workerFresh.stale ? "STALE" : "LIVE"])
     : (workerFresh.stale ? "PARTIAL" : "LIVE");
 
   return `
@@ -5614,34 +5554,40 @@ function renderAnalyticalSignalsSection(market) {
       </div>
     ` : ""}
 
-    <div class="stats-grid analytical-signals-grid">
+    <details class="deep-worker-archive">
+      <summary>과거 참고 · Worker 원자료 마지막 관측: ${escapeHtml(workerAnchor || "미확인")}</summary>
+      <p class="stat-help">제3자 Worker site_traction · 7일/30일은 각각의 관측 종료일 기준입니다. 결측 및 불완전 비교는 0으로 표시하지 않습니다. 현재의 직접 관측과 합산하지 않습니다.</p>
+    <div class="stats-grid analytical-signals-grid deep-window-grid">
       <article class="stat-card tone-positive" style="--stagger-idx: 0;">
         <span class="stat-label">7D vs 30D 일평균(chatCount 델타)</span>
-        <strong class="stat-value">7D +${formatNumber(avg7Chats)} / 일</strong>
-        <p class="stat-help">달력 30D 일평균 +${formatNumber(avg30Chats)}회 (직접 카탈로그 정상구간 +${formatNumber(Math.round(calWin30?.dailyAvg || avg30Chats))}회)</p>
+        <strong class="stat-value">${avg7Chats == null ? "비교 불가" : "7일 평균 +" + formatNumber(avg7Chats) + "회/일"}</strong>
+        <p class="stat-help">달력 30D 일평균 +${avg30Chats == null ? "미확인" : formatNumber(avg30Chats) + "회"} (직접 카탈로그 정상구간 +${calWin30?.observedDays ? formatNumber(Math.round(calWin30.dailyAvg)) + "회" : "미확인"})</p>
         <div class="signal-interpretation">
-          <span>📌 SINGLE +${formatNumber(avg7Chats)}회 + MULTI +${formatNumber(avg7Multi)}회/일 (${workerFresh.stale ? "Worker 11/19 동일기간 정렬 · PARTIAL" : "LIVE"})</span>
+          <span>📌 SINGLE +${avg7Chats == null ? "미확인" : formatNumber(avg7Chats) + "회"} + MULTI +${avg7Multi == null ? "미확인" : formatNumber(avg7Multi) + "회/일"} (${workerAnchor ? "Worker 과거 참고 · " + escapeHtml(workerAnchor) : "Worker 미확인"})</span>
         </div>
       </article>
 
       <article class="stat-card tone-positive" style="--stagger-idx: 1;">
         <span class="stat-label">직전 7D 대비(WoW) · 전월 동기간(MoM)</span>
-        <strong class="stat-value">${Number(chatsRate7) >= 0 ? "+" : ""}${chatsRate7}% WoW</strong>
-        <p class="stat-help">${formatDiffBadge(chatsDiff7, chatsRate7, "회")} · 4주전 7D 대비 ${chatsMomRate == null ? "표본 대기" : `${Number(chatsMomRate) >= 0 ? "+" : ""}${chatsMomRate}%`}</p>
+        <strong class="stat-value">${chatsRate7 == null ? "비교 불가" : (Number(chatsRate7) >= 0 ? "+" : "") + chatsRate7 + "% WoW"}</strong>
+        <p class="stat-help">${chatsRate7 == null ? "동일한 기간의 관측 부족" : formatDiffBadge(chatsDiff7, chatsRate7, "회")} · 4주전 7D 대비 ${chatsMomRate == null ? "표본 대기" : `${Number(chatsMomRate) >= 0 ? "+" : ""}${chatsMomRate}%`}</p>
         <div class="signal-interpretation">
-          <span>📌 달력 7D ${formatNumber(last7Chats)}회 vs 직전 7D ${formatNumber(prev7Chats)}회</span>
+          <span>📌 달력 7D ${covered(calLast7Rows, 7, marketKeys, "delta") ? formatNumber(last7Chats) + "회" : "미확인"} vs 직전 7D ${covered(calPrev7Rows, 7, marketKeys, "delta") ? formatNumber(prev7Chats) + "회" : "미확인"}</span>
         </div>
       </article>
 
       <article class="stat-card tone-signal" style="--stagger-idx: 2;">
         <span class="stat-label">해외/전체 비중 vs 해외/한국 비율</span>
-        <strong class="stat-value">${osSharePct}% (해외/전체)</strong>
-        <p class="stat-help">해외/한국 상대비율 <strong>${osToKrPct}%</strong> · 전체 대비 비중과 별도 분리</p>
+        <strong class="stat-value">${covered(calLast7Rows, 7, MARKET_ORDER, "delta") && krW7 + osW7 > 0 ? osSharePct + "%" : "미확인"} (해외/전체)</strong>
+        <p class="stat-help">해외/한국 상대비율 <strong>${covered(calLast7Rows, 7, MARKET_ORDER, "delta") && krW7 > 0 ? osToKrPct + "%" : "미확인"}</strong> · 전체 대비 비중과 별도 분리</p>
         <div class="signal-interpretation">
-          <span>🌏 해외 7D ${formatNumber(osW7)}회 vs 한국 7D ${formatNumber(krW7)}회</span>
+          <span>🌏 해외 7D ${covered(calLast7Rows, 7, MARKET_ORDER, "delta") ? formatNumber(osW7) + "회" : "미확인"} vs 한국 7D ${covered(calLast7Rows, 7, MARKET_ORDER, "delta") ? formatNumber(krW7) + "회" : "미확인"}</span>
         </div>
       </article>
 
+    </div>
+    </details>
+    <div class="stats-grid analytical-signals-grid deep-current-context">
       <article class="stat-card tone-neutral" style="--stagger-idx: 3;">
         <span class="stat-label">기존 IP vs 최근 30D 신규 · 이상치 방어</span>
         <strong class="stat-value">신규 ${new30Count}명 (${newSharePct}%)</strong>
@@ -7863,52 +7809,83 @@ function renderP3V3MonetizationCard() {
   `;
 }
 
+function publicCatalogBadgeTotals() {
+  const inherited = characterCohortRollupData?.public_catalog_badges;
+  if (PUBLIC_READ_ONLY) return inherited || null;
+  const seen = new Map();
+  for (const row of records) {
+    if (!["KR","JP","GLOBAL","TW"].includes(row.site) || !Number.isSafeInteger(row.character_id) || typeof row.is_official !== "boolean") continue;
+    const key = row.site + ":" + row.character_id;
+    if (!seen.has(key)) seen.set(key,row);
+  }
+  const marked = [...seen.values()].filter(row=>row.is_official);
+  return seen.size ? {known:seen.size,marked:marked.length,unmarked:seen.size-marked.length,
+    marked_chats:marked.every(row=>typeof row.chats==="number"&&Number.isFinite(row.chats)) ? marked.reduce((a,row)=>a+row.chats,0) : null} : null;
+}
+
 function renderP2CohortIpSection(market = "all") {
+  const catalogBadges = publicCatalogBadgeTotals();
   const analytics = getAnalyticsCore();
   if (!analytics?.computeP2CohortAndIpAnalytics || !dataset) return "";
   const p2 = analytics.computeP2CohortAndIpAnalytics(dataset, characterCohortRollupData, statsData, dataset.generated_at);
+  const marketOptions = [["all", "전체"], ["kr", "한국"], ["jp", "일본"], ["global", "글로벌"], ["tw", "대만"]];
+  const allowedCols = marketOptions.map(([key]) => key);
+  const slim = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 720px)").matches;
+  const requested = typeof document !== "undefined" ? document.querySelector("#deep-cohort-market")?.value : null;
+  const activeCol = requested && allowedCols.includes(requested) ? requested : slim ? (market !== "all" && allowedCols.includes(market) ? market : "kr") : "all";
+  const hideCol = (m) => activeCol === "all" || activeCol === m ? "" : " hidden";
+  if (typeof document !== "undefined" && !document.documentElement.hasAttribute("data-deep-cohort-bound")) {
+    document.documentElement.setAttribute("data-deep-cohort-bound", "");
+    document.addEventListener("change", (event) => {
+      const select = event.target;
+      if (select?.id !== "deep-cohort-market" || !allowedCols.includes(select.value)) return;
+      select.closest(".deep-cohort-detail")?.querySelectorAll("[data-deep-cohort-table] [data-deep-market]")
+        .forEach((cell) => { cell.hidden = select.value !== "all" && cell.dataset.deepMarket !== select.value; });
+    });
+  }
   return `
     <div class="panel-heading compact-heading">
       <div>
         <p class="section-kicker">05B · P2 COHORT, HALF-LIFE, IP &amp; CONCENTRATION</p>
-        <h2>캐릭터 코호트 성숙도 · IP별 흥행 · 활동량 집중도 분석</h2>
+        <h2>출시 후 활동과 주요 작품</h2>
         <p class="stat-help">${escapeHtml(p2.retention_caveat)}</p>
       </div>
       <div class="heading-badges">
         <span class="evidence-pill tier-b">원본 카탈로그 기준 (사용자 리텐션 미공시)</span>
-        <span class="evidence-pill ${p2.ipSegmentation.multiChatWorker30d.status === "STALE" ? "is-stale" : "tier-c"}">Worker MULTI ${escapeHtml(p2.ipSegmentation.multiChatWorker30d.status)}</span>
+        <span class="evidence-pill ${p2.ipSegmentation.multiChatWorker30d.status === "STALE" ? "is-stale" : "tier-c"}">Worker MULTI 과거 참고 · ${escapeHtml(getWorkerFreshnessMeta().observedDate || "미확인")}</span>
       </div>
     </div>
 
-    <div class="stats-grid p2-conc-grid">
+    <div class="stats-grid p2-conc-grid deep-cohort-summary">
       <article class="stat-card tone-signal">
         <span class="stat-label">활동량 집중도 (TOP1 / TOP5 / TOP10)</span>
         <strong class="stat-value">${p2.concentration.top1Pct}% / ${p2.concentration.top5Pct}% / ${p2.concentration.top10Pct}%</strong>
         <p class="stat-help">HHI ${formatNumber(p2.concentration.hhi)} (${p2.concentration.totalUniqueCharacters}명 기준) · ${escapeHtml(p2.concentration_caveat)}</p>
       </article>
       <article class="stat-card tone-positive">
-        <span class="stat-label">성숙 신규 캐릭터 흥행률 (30~90일)</span>
+        <span class="stat-label">출시 30~90일: 성숙 캐릭터 중앙값 이상 비중</span>
         <strong class="stat-value">${p2.concentration.hitRatePct != null ? `${p2.concentration.hitRatePct}%` : "-"}</strong>
-        <p class="stat-help">성숙 중위값(${formatNumber(p2.concentration.matureMedianChats)}회) 상회 ${p2.concentration.recentMatureHits}/${p2.concentration.recentMatureSample}명 · 기존 IP(>90일) 비중 ${p2.concentration.baselineSharePct}%</p>
+        <p class="stat-help">기준 중앙값 ${formatNumber(p2.concentration.matureMedianChats)}회 이상 ${p2.concentration.recentMatureHits}/${p2.concentration.recentMatureSample}개 · 출시 90일 초과 IP 누적 비중 ${p2.concentration.baselineSharePct}%</p>
       </article>
       <article class="stat-card tone-neutral">
         <span class="stat-label">자체·공식 IP vs 크리에이터 / 다국가 vs 지역전용</span>
         <strong class="stat-value">다국가 ${p2.ipSegmentation.multiMarket.count} · 전용 ${p2.ipSegmentation.regionalExclusive.count}</strong>
-        <p class="stat-help">공식 마크(${p2.ipSegmentation.official.count}건 · ${formatCompact(p2.ipSegmentation.official.chats)}) vs 일반(${p2.ipSegmentation.nonOfficial.count}건) · Worker MULTI ${p2.ipSegmentation.multiChatWorker30d.multiSharePct}%</p>
+        <p class="stat-help">${catalogBadges ? "공식 마크 " + formatNumber(catalogBadges.marked) + "건 · 마크 없음 " + formatNumber(catalogBadges.unmarked) + "건 (분류 확인 " + formatNumber(catalogBadges.known) + "건)" + (catalogBadges.marked_chats == null ? "" : " · 마크 대화 " + formatCompact(catalogBadges.marked_chats) + "회") : "공식 마크 집계 미확인"} · Worker MULTI 과거 참고 ${p2.ipSegmentation.multiChatWorker30d.multiSharePct == null ? "미확인" : p2.ipSegmentation.multiChatWorker30d.multiSharePct + "%"}</p>
       </article>
       <article class="stat-card tone-neutral">
         <span class="stat-label">성숙 코호트 D1 / D7 / D14 / D30 / D60 구간</span>
-        <strong class="stat-value">D30 성숙 ${p2.milestones.find((m) => m.milestone === "D30")?.matureCount || 0}건</strong>
-        <p class="stat-help">미성숙 캐릭터 제외 평가 · D60 평균 ${formatNumber(p2.milestones.find((m) => m.milestone === "D60")?.avgCumChats || 0)}회 (${p2.milestones.find((m) => m.milestone === "D60")?.avgDailyChatVelocity || 0}회/일)</p>
+        <strong class="stat-value">출시 30일 이상 ${p2.milestones.find((m) => m.milestone === "D30")?.matureCount ?? "미확인"}/${records.length}건</strong>
+        <p class="stat-help">지역 등록 기준 · 60일 이상 그룹의 현재 누적 평균 ${formatNumber(p2.milestones.find((m) => m.milestone === "D60")?.avgCumChats || 0)}회 (${p2.milestones.find((m) => m.milestone === "D60")?.avgDailyChatVelocity || 0}회/일)</p>
       </article>
     </div>
 
-    <div class="p2-two-col">
+    <details class="deep-cohort-detail"><summary>출시 경과별 표본과 작품별 시장 데이터</summary>
+    <div class="p2-two-col deep-cohort-grid">
       <div class="card">
-        <h3 style="margin:0 0 8px">성숙 기준(D1/D7/D14/D30/D60) 활동량 유지 곡선</h3>
+        <h3 style="margin:0 0 8px">출시 경과일별로 관측한 활동</h3>
         <div class="table-scroll-wrap">
           <table class="validation-table compact-fin-table">
-            <thead><tr><th>구간</th><th>성숙 표본</th><th>미성숙 제외</th><th>누적 평균 chatCount</th><th>일평균 속도</th></tr></thead>
+            <thead><tr><th>출시 후</th><th>관측 표본</th><th>아직 미도달</th><th>평균 누적 공개 카운터</th><th>하루 평균 카운터</th></tr></thead>
             <tbody>
               ${p2.milestones.map((m) => `<tr>
                 <td><strong>${escapeHtml(m.milestone)}</strong></td>
@@ -7923,17 +7900,21 @@ function renderP2CohortIpSection(market = "all") {
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 8px">주요 IP × 국가별 성과 히트맵 (chatCount 상위 12개)</h3>
+        <h3 style="margin:0 0 8px">주요 작품의 시장별 누적 공개 카운터 (상위 8개)</h3>
+        <div class="deep-cohort-filter"><label for="deep-cohort-market">시장 표시</label>
+          <select id="deep-cohort-market" aria-controls="deep-cohort-market-table">
+            ${marketOptions.map(([key,label]) => `<option value="${key}"${activeCol === key ? " selected" : ""}>${label}</option>`).join("")}
+          </select></div>
         <div class="table-scroll-wrap">
-          <table class="validation-table compact-fin-table">
-            <thead><tr><th>작품 / IP</th><th>🇰🇷 KR</th><th>🇯🇵 JP</th><th>🌐 GL</th><th>🇹🇼 TW</th><th>합계</th></tr></thead>
+          <table id="deep-cohort-market-table" data-deep-cohort-table class="validation-table compact-fin-table">
+            <thead><tr><th scope="col">작품/IP</th><th scope="col" data-deep-market="kr"${hideCol("kr")}>한국 KR</th><th scope="col" data-deep-market="jp"${hideCol("jp")}>일본 JP</th><th scope="col" data-deep-market="global"${hideCol("global")}>글로벌 GL</th><th scope="col" data-deep-market="tw"${hideCol("tw")}>대만 TW</th><th scope="col">전체 합계</th></tr></thead>
             <tbody>
               ${p2.ipHeatmap.slice(0, 8).map((ip) => `<tr>
                 <td><strong>${escapeHtml(ip.work)}</strong> <small>(${ip.characterCount})</small></td>
-                <td>${formatCompact(ip.kr)}</td>
-                <td>${formatCompact(ip.jp)}</td>
-                <td>${formatCompact(ip.global)}</td>
-                <td>${formatCompact(ip.tw)}</td>
+                <td data-deep-market="kr"${hideCol("kr")}>${formatCompact(ip.kr)}</td>
+                <td data-deep-market="jp"${hideCol("jp")}>${formatCompact(ip.jp)}</td>
+                <td data-deep-market="global"${hideCol("global")}>${formatCompact(ip.global)}</td>
+                <td data-deep-market="tw"${hideCol("tw")}>${formatCompact(ip.tw)}</td>
                 <td><strong>${formatCompact(ip.totalChats)}</strong></td>
               </tr>`).join("")}
             </tbody>
@@ -7941,6 +7922,7 @@ function renderP2CohortIpSection(market = "all") {
         </div>
       </div>
     </div>
+    </details>
   `;
 }
 
@@ -8073,3 +8055,101 @@ function renderP5ValuationThesisSection(investor, marketView) {
     </section>
   `;
 }
+
+// BEGIN TOPTOON SNAPSHOT CHRONOLOGY (additive)
+(() => {
+  "use strict";
+  const publicManifest = "https://toptoon-signal-desk.pages.dev/snapshot.json";
+  const maxWaitMs = 4500;
+  let requestID = 0;
+  const fmt = new Intl.DateTimeFormat("ko-KR", {
+    timeZone:"Asia/Seoul", year:"numeric", month:"2-digit", day:"2-digit",
+    hour:"2-digit", minute:"2-digit", hourCycle:"h23",
+  });
+  const millis = v => {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?Z$/.test(v)) return null;
+    const n = Date.parse(v);
+    return Number.isFinite(n) && new Date(n).toISOString().slice(0,10) === v.slice(0,10) ? n : null;
+  };
+  function setTime(node, iso, fallback) {
+    if (!node) return;
+    const n = millis(iso);
+    node.textContent = n === null ? fallback : fmt.format(n) + " KST";
+    if (node.tagName === "TIME") {
+      if (n === null) node.removeAttribute("datetime");
+      else node.setAttribute("datetime",iso);
+    }
+  }
+  function canonical(data) {
+    return data && data.mode === "local-canonical" &&
+      typeof data.version === "string" && /^[a-f0-9]{12}$/.test(data.version) &&
+      millis(data.collected_at) !== null && typeof data.files?.["data/characters.js"] === "string" &&
+      /^[a-f0-9]{64}$/.test(data.files["data/characters.js"]);
+  }
+  function verifiedPublished(manifest) {
+    // The existing manifest has no publication receipt. Never infer publication from collection or HTTP dates.
+    const p = manifest.publication, n = millis(p?.published_at);
+    if (p?.source !== "cloudflare_pages" || p?.status !== "verified" || p.version !== manifest.version ||
+        n === null || n < millis(manifest.collected_at) || n > Date.now()+60000) return null;
+    return p.published_at;
+  }
+  const localOrigin = typeof PUBLIC_READ_ONLY === "boolean" ? !PUBLIC_READ_ONLY :
+    ["localhost","127.0.0.1"].includes(location.hostname) &&
+    !new URLSearchParams(location.search).has("public-preview");
+  function scopedManifest() {
+    if (localOrigin) {
+      if (!["localhost","127.0.0.1"].includes(location.hostname)) return null;
+      return publicManifest;
+    }
+    return ["http:","https:"].includes(location.protocol) ? new URL("/snapshot.json",location.origin).href : null;
+  }
+  async function refresh() {
+    const collected=document.getElementById("shared-snapshot-collected");
+    const published=document.getElementById("shared-snapshot-published");
+    const pending=document.getElementById("local-snapshot-pending");
+    if (!collected && !published && !pending) return;
+    const run=++requestID, localStamp=window.TOPTOON_DATA?.generated_at;
+    setTime(collected,localStamp,"수집 시각 미확인");
+    setTime(published,null,"게시 시각 미확인");
+    if (pending) {
+      pending.hidden=true;
+      pending.textContent="";
+    }
+    const href=scopedManifest();
+    const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),maxWaitMs);
+    try {
+      if (!href) throw new Error();
+      const response=await fetch(href,{
+        method:"GET", credentials:"omit", referrerPolicy:"no-referrer", redirect:"error",
+        cache:"no-store", mode:localOrigin?"cors":"same-origin", signal:abort.signal,
+      });
+      if (!response.ok||(response.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()!=="application/json") throw new Error();
+      const m=await response.json();
+      if (!canonical(m)) throw new Error();
+      if (run!==requestID) return;
+      if (!localOrigin) {
+        const loader=[...document.scripts].find(s=>s.src&&new URL(s.src,location.href).pathname.endsWith("/data/characters.js"));
+        const loadedVersion=loader&&new URL(loader.src,location.href).searchParams.get("v");
+        if (loadedVersion!==m.version || millis(localStamp)!==millis(m.collected_at)) return;
+      }
+      setTime(published,verifiedPublished(m),"게시 시각 미확인");
+      if (localOrigin && pending) {
+        const n=millis(localStamp);
+        if (n===null) {
+          pending.textContent="게시본 비교 미확인"; pending.hidden=false;
+        } else if (n>millis(m.collected_at)) {
+          pending.textContent="게시 전 변경 있음"; pending.hidden=false;
+        }
+      }
+    } catch {
+      if (run===requestID && localOrigin && pending) {
+        pending.textContent="게시본 비교 미확인"; pending.hidden=false;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  if (document.readyState==="loading") document.addEventListener("DOMContentLoaded",refresh,{once:true});
+  else void refresh();
+})();
+// END TOPTOON SNAPSHOT CHRONOLOGY

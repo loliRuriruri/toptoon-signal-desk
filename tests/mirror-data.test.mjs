@@ -87,3 +87,12 @@ test("a new local media URL does not expand the approved public asset set",async
   const x=parsed(await exportMirrorData(l,p),"characters").records[0];
   assert.equal(x.local_image,undefined);assert.equal(x.safe_video_url,undefined);
 });
+test("publishes only aggregated official catalog badge counts, without per-row badge flags",async t=>{
+  const [l,p]=await roots(t);
+  const marked={...local.characters,records:[{...local.characters.records[0],is_official:true}]};
+  await writeFile(join(l,"data","characters.js"),"window.TOPTOON_DATA="+JSON.stringify(marked)+";\n");
+  const data=await exportMirrorData(l,p);
+  const aggregate=parsed(data,"character-cohort-rollup").public_catalog_badges;
+  assert.deepEqual(aggregate,{known:1,marked:1,unmarked:0,marked_chats:21});
+  assert.equal(Object.hasOwn(parsed(data,"characters").records[0],"is_official"),false);
+});
