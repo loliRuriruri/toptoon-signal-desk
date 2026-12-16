@@ -342,6 +342,7 @@ document.addEventListener("DOMContentLoaded", () => {
   bindElements();
   bindEvents();
   bindTrackerFinder();
+  bindStickyTrackerRails();
   load();
 });
 
@@ -1532,6 +1533,12 @@ function bindTrackerFinder() {
     list.hidden=!matches.length;
   };
   field.addEventListener("input",refresh);
+  const shortcut=document.querySelector(".tracker-section-search");
+  shortcut?.addEventListener("click",()=>{
+    measureTrackerRails();
+    field.focus({preventScroll:true});
+    form.scrollIntoView({block:"start",behavior:"instant"});
+  });
   form.addEventListener("submit",(event)=>{event.preventDefault();list.querySelector("a")?.click();});
   form.addEventListener("keydown",(event)=>{
     if(event.isComposing)return;
@@ -1541,6 +1548,38 @@ function bindTrackerFinder() {
     }
   });
 }
+function measureTrackerRails() {
+  const root = document.documentElement;
+  root.classList.toggle("is-sticky-compact", window.scrollY > 155);
+  const controls = state.view === "stats" ? els.statsView : state.view === "validation" ? els.validationView : null;
+  const stickyHeight = node => node?.getClientRects().length && getComputedStyle(node).position === "sticky"
+    ? Math.ceil(node.getBoundingClientRect().height) : 0;
+  const hdr = stickyHeight(els.siteHeader);
+  const market = stickyHeight(controls?.querySelector(":scope > .business-scope-bar, :scope > #investment-linked-context"));
+  const section = stickyHeight(controls?.querySelector(":scope > .dashboard-group-nav"));
+  for (const [key,value] of [["header",hdr],["market",market],["total",hdr+market+section]]) {
+    const property = "--tracker-sticky-"+key, next = value+"px";
+    if (root.style.getPropertyValue(property) !== next) root.style.setProperty(property,next);
+  }
+  return hdr + market + section;
+}
+
+function bindStickyTrackerRails() {
+  let waiting = false;
+  const request = () => {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => { waiting = false; measureTrackerRails(); });
+  };
+  window.addEventListener("scroll",request,{passive:true});
+  window.addEventListener("resize",request,{passive:true});
+  if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(request);
+    for (const node of document.querySelectorAll(".site-header, #stats-view > .business-scope-bar, #investment-linked-context, .dashboard-group-nav")) observer.observe(node);
+  }
+  request();
+}
+
 function revealDashboardAnchor() {
   syncDashboardGroups();
   const target = (state.linkedEvent && document.getElementById("milestone-"+state.linkedEvent)) ||
@@ -1549,7 +1588,14 @@ function revealDashboardAnchor() {
   requestAnimationFrame(() => {
     if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
     target.focus({ preventScroll:true });
+    measureTrackerRails();
     target.scrollIntoView({ block:"start", behavior:"instant" });
+    requestAnimationFrame(() => {
+      const obstruction = measureTrackerRails();
+      if (target.getBoundingClientRect().top < obstruction + 5) {
+        target.scrollIntoView({block:"start",behavior:"instant"});
+      }
+    });
   });
 }
 

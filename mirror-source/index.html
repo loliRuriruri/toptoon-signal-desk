@@ -68,15 +68,6 @@
             <span id="local-snapshot-pending" hidden role="status">게시 전 변경 있음</span>
           </div>
         </div>
-        <form class="tracker-finder" id="tracker-finder" role="search" aria-labelledby="tracker-finder-label">
-          <label for="tracker-finder-query" id="tracker-finder-label" class="tracker-directory-title">통계 메뉴 찾기</label>
-          <div class="tracker-finder-field">
-            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.4"/><path d="m15.5 15.5 4.2 4.2"/></svg>
-            <input id="tracker-finder-query" type="search" autocomplete="off" maxlength="70" placeholder="추세, 인기 캐릭터, 배너, 금액 환산" aria-controls="tracker-finder-results"/>
-          </div>
-          <div id="tracker-finder-feedback" class="tracker-finder-feedback" role="status" aria-live="polite"></div>
-          <ul id="tracker-finder-results" class="tracker-finder-results" hidden></ul>
-        </form>
         <div class="business-scope-bar">
           <div class="scope-title-wrap">
             <div class="scope-badge-title">
@@ -98,7 +89,17 @@
           <a href="#view=stats&amp;market=all&amp;section=group-activity" data-dashboard-section="group-activity" aria-current="location">활동 분석</a>
           <a href="#view=stats&amp;market=all&amp;section=group-character-ip" data-dashboard-section="group-character-ip">캐릭터·IP</a>
           <a href="#view=stats&amp;market=all&amp;section=group-history" data-dashboard-section="group-history">과거 관측</a>
+          <button class="tracker-section-search" type="button" aria-controls="tracker-finder-query">메뉴 찾기</button>
         </nav>
+        <form class="tracker-finder" id="tracker-finder" role="search" aria-labelledby="tracker-finder-label">
+          <label for="tracker-finder-query" id="tracker-finder-label" class="tracker-directory-title">통계 메뉴 찾기</label>
+          <div class="tracker-finder-field">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.4"/><path d="m15.5 15.5 4.2 4.2"/></svg>
+            <input id="tracker-finder-query" type="search" autocomplete="off" maxlength="70" placeholder="배너, 환산, 추세" aria-controls="tracker-finder-results"/>
+          </div>
+          <div id="tracker-finder-feedback" class="tracker-finder-feedback" role="status" aria-live="polite"></div>
+          <ul id="tracker-finder-results" class="tracker-finder-results" hidden></ul>
+        </form>
         <section class="dashboard-group" id="group-activity" aria-labelledby="group-activity-title" tabindex="-1">
           <div class="dashboard-group-heading">
             <h3 id="group-activity-title">활동 분석</h3>
@@ -137,6 +138,11 @@
       </section>
 
       <section class="validation-view" id="validation-view" aria-labelledby="validation-title" hidden>
+        <div id="investment-linked-context"></div>
+        <nav class="dashboard-group-nav investment-nav" aria-label="투자·공시 구역으로 이동">
+          <a href="#view=validation&amp;market=all&amp;section=validation-title" data-dashboard-section="validation-title" aria-current="location">공식 공시·주가</a>
+          <a href="#view=validation&amp;market=all&amp;section=group-investment-scenarios" data-dashboard-section="group-investment-scenarios">가정 시나리오</a>
+        </nav>
         <div class="panel validation-intro">
           <div class="panel-heading">
             <div>
@@ -148,11 +154,6 @@
           <p class="section-note" id="validation-caveat"></p>
           <div class="stats-grid" id="validation-kpi-grid" aria-live="polite"></div>
         </div>
-        <div id="investment-linked-context"></div>
-        <nav class="dashboard-group-nav investment-nav" aria-label="투자·공시 구역으로 이동">
-          <a href="#view=validation&amp;market=all&amp;section=validation-title" data-dashboard-section="validation-title" aria-current="location">공식 공시·주가</a>
-          <a href="#view=validation&amp;market=all&amp;section=group-investment-scenarios" data-dashboard-section="group-investment-scenarios">가정 시나리오</a>
-        </nav>
         <div class="validation-dashboard" id="validation-dashboard" aria-live="polite"></div>
 
         <section class="dashboard-group dashboard-ux" id="group-investment-scenarios" aria-labelledby="group-investment-title" tabindex="-1">
