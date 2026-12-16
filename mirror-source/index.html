@@ -31,11 +31,11 @@
               </svg>
             </span>
             <div>
-              <p class="eyebrow">TOPCO MEDIA · ALTERNATIVE DATA</p>
+              <p class="eyebrow">TOPCO MEDIA · 관측 데이터</p>
               <h1>TOPTOON SIGNAL DESK</h1>
             </div>
           </div>
-          <p class="subtitle">4개 시장 캐릭터챗 공개 지표와 공시·시세를 분리 검증하는 투자 추적 워크스페이스</p>
+          <p class="subtitle">4개 시장 공개 활동과 공식 공시를 한곳에서</p>
         </div>
         <div class="header-actions">
           <div class="header-utility-row">
@@ -60,11 +60,28 @@
 
     <main class="page-shell">
       <section class="stats-view dashboard-ux" id="stats-view" aria-labelledby="activity-dashboard-title">
+        <h2 id="activity-dashboard-title" class="dashboard-title">활동 요약</h2>
+        <div class="snapshot-line">
+          <div class="snapshot-meta">
+            <span>수집 기준 <strong id="shared-snapshot-collected">확인 중</strong></span>
+            <span>공개본 <strong id="shared-snapshot-published">확인 중</strong></span>
+            <span id="local-snapshot-pending" hidden role="status">게시 전 변경 있음</span>
+          </div>
+        </div>
+        <form class="tracker-finder" id="tracker-finder" role="search" aria-labelledby="tracker-finder-label">
+          <label for="tracker-finder-query" id="tracker-finder-label" class="tracker-directory-title">통계 메뉴 찾기</label>
+          <div class="tracker-finder-field">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.4"/><path d="m15.5 15.5 4.2 4.2"/></svg>
+            <input id="tracker-finder-query" type="search" autocomplete="off" maxlength="70" placeholder="추세, 인기 캐릭터, 배너, 금액 환산" aria-controls="tracker-finder-results"/>
+          </div>
+          <div id="tracker-finder-feedback" class="tracker-finder-feedback" role="status" aria-live="polite"></div>
+          <ul id="tracker-finder-results" class="tracker-finder-results" hidden></ul>
+        </form>
         <div class="business-scope-bar">
           <div class="scope-title-wrap">
             <div class="scope-badge-title">
               <span class="scope-live-badge">관측 시장</span>
-              <strong>공개 활동 시장 범위</strong>
+              <strong>시장 필터</strong>
             </div>
           </div>
           <div class="scope-nav-wrap">
@@ -77,15 +94,6 @@
             </nav>
           </div>
         </div>
-
-        <h2 id="activity-dashboard-title" class="dashboard-title">활동 요약</h2>
-        <div class="snapshot-line">
-          <div class="snapshot-meta">
-            <span>수집 기준 <strong id="shared-snapshot-collected">확인 중</strong></span>
-            <span>공개본 <strong id="shared-snapshot-published">확인 중</strong></span>
-            <span id="local-snapshot-pending" hidden role="status">게시 전 변경 있음</span>
-          </div>
-          </div>
         <nav class="dashboard-group-nav" aria-label="통계 구역으로 이동">
           <a href="#view=stats&amp;market=all&amp;section=group-activity" data-dashboard-section="group-activity" aria-current="location">활동 분석</a>
           <a href="#view=stats&amp;market=all&amp;section=group-character-ip" data-dashboard-section="group-character-ip">캐릭터·IP</a>

@@ -341,6 +341,7 @@ function applyLayoutMode(mode, notify = false) {
 document.addEventListener("DOMContentLoaded", () => {
   bindElements();
   bindEvents();
+  bindTrackerFinder();
   load();
 });
 
@@ -351,7 +352,7 @@ function bindElements() {
     document.querySelector("#settings-view")?.remove();
     document.querySelector("#run-ai-analysis")?.closest(".ai-analysis-panel")?.remove();
     const liveLabel = document.querySelector(".live-indicator");
-    if (liveLabel) liveLabel.innerHTML = "<i></i> PUBLIC SNAPSHOT";
+    if (liveLabel) liveLabel.innerHTML = "<i></i> 공개 스냅샷";
   }
   els.layoutMode = document.querySelector("#layout-mode");
   els.siteHeader = document.querySelector(".site-header");
@@ -1481,6 +1482,54 @@ function syncDashboardGroups() {
     if (active) link.setAttribute("aria-current","location");
     else link.removeAttribute("aria-current");
   }
+}
+const TRACKER_FINDER_ENTRIES = Object.freeze([
+  ["section-overview", "관측 요약", "활동 분석", "kpi 최신 조회 대화 관측 범위"],
+  ["section-trends", "기간별 활동 추세", "활동 분석", "일간 주간 월간 그래프 표 chart 조회 대화"],
+  ["section-markets", "시장별 비교", "활동 분석", "한국 일본 글로벌 대만 국가 비교 market"],
+  ["section-launch", "핵심 이벤트", "활동 분석", "론칭 출시 성장 기록 timeline"],
+  ["showcase-ranking", "인기 캐릭터 순위", "캐릭터·IP", "누적 대화 인기 top6 ranking"],
+  ["showcase-banners", "공식 홈 배너 배치", "캐릭터·IP", "추천 홈 배너 순위 배치 banner artwork"],
+  ["section-cohort-ip", "캐릭터 출시·작품 분석", "캐릭터·IP", "작품 ip 코호트 신규 유입"],
+  ["section-signals", "Worker 과거 관측", "과거 관측", "과거 역사 외부 수집 기록"],
+  ["section-multi-history", "MULTI 과거 통계", "과거 관측", "다자간 멀티 기록"],
+  ["validation-title", "공식 공시·주가", "투자·공시", "주식 실적 거래소 dart 주가"],
+  ["section-revenue", "금액 환산 (가정)", "투자·공시", "단가 수익 가정 시나리오 금액 revenue"]
+]);
+function bindTrackerFinder() {
+  const form=document.getElementById("tracker-finder");
+  const field=document.getElementById("tracker-finder-query");
+  const list=document.getElementById("tracker-finder-results");
+  const feedback=document.getElementById("tracker-finder-feedback");
+  if (!form || !field || !list || !feedback) return;
+  const normalize=(q)=>q.normalize("NFKC").toLocaleLowerCase("ko-KR").trim();
+  const refresh=() => {
+    const words=normalize(field.value).split(/\s+/u).filter(Boolean);
+    list.replaceChildren();
+    list.hidden=true;
+    if (!words.length) {feedback.textContent="";return;}
+    const matches=TRACKER_FINDER_ENTRIES.filter(([id,title,group,terms])=>
+      DASHBOARD_SECTION_VIEW[id] && words.every(word=>normalize(title+" "+group+" "+terms).includes(word)));
+    for (const [id,title,group] of matches) {
+      const li=document.createElement("li");
+      const link=document.createElement("a");
+      const text=document.createElement("span"), badge=document.createElement("small");
+      text.textContent=title; badge.textContent=group;
+      link.href=dashboardDestination(id); link.dataset.dashboardSection=id;
+      link.append(text,badge); li.append(link); list.append(li);
+    }
+    feedback.textContent=matches.length ? "메뉴 "+matches.length+"개" : "찾는 메뉴가 없습니다. 예: 배너, 환산";
+    list.hidden=!matches.length;
+  };
+  field.addEventListener("input",refresh);
+  form.addEventListener("submit",(event)=>{event.preventDefault();list.querySelector("a")?.click();});
+  form.addEventListener("keydown",(event)=>{
+    if(event.isComposing)return;
+    if(event.key==="Escape"){event.preventDefault();field.value="";refresh();field.focus();}
+    if(event.key==="ArrowDown" && event.target===field && !list.hidden){
+      event.preventDefault();list.querySelector("a")?.focus();
+    }
+  });
 }
 function revealDashboardAnchor() {
   syncDashboardGroups();
@@ -5523,7 +5572,6 @@ function renderTrendSegmentSection(market) {
     </div>
     <p class="section-note">과거 구간은 외부 Worker와 일부 시장별 추정치를 포함합니다. 중간 공백은 0으로 채우지 않으며, 부분 관측끼리의 증감은 성장률로 해석하지 마세요.</p>
     ${viewHtml}
-    ${renderDirectMotionPatterns(market)}
   `;
 }
 
