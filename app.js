@@ -3992,117 +3992,63 @@ function computeGrowthStatus(weeklyMetrics, dailyMetrics) {
   }
 }
 
-function renderLiveActivitySection(market) {
+function activityDeltaText(value, formatter = formatNumber) {
+  const n = evidenceNumber(value);
+  return n == null ? "미확인" : `${n >= 0 ? "+" : ""}${formatter(n)}`;
+}
+
+function consecutiveActivityChange(row, prev, key) {
+  const current = evidenceNumber(row?.[key]), previous = evidenceNumber(prev?.[key]);
+  if (current == null || previous == null || Date.parse(row?.date) - Date.parse(prev?.date) !== 86400000) return { diff: null, rate: null };
+  return { diff: current - previous, rate: previous > 0 ? 100 * (current - previous) / previous : null };
+}
+
+function observedBar(value, max, change, title, isLatest) {
+  const n = evidenceNumber(value), rate = evidenceNumber(change);
+  const rateLabel = rate == null ? "비교 미확인" : `${rate >= 0 ? "+" : ""}${rate.toFixed(1)}%`;
+  const tint = rate == null ? "" : rate >= 0 ? " is-up" : " is-down";
+  const fill = n != null && n > 0 ? `<span class="weekly-fill" style="height:${Math.round(n / max * 100)}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(title)}"></span>` : "";
+  return `<span class="weekly-wow-badge${tint}">${rateLabel}</span><div class="weekly-track" aria-label="${escapeAttr(title)}">${fill}</div>`;
+}
+
+function renderLiveActivitySection(market, today = kstEvidenceDay(new Date().toISOString())) {
   const meta = MARKET_META[market] || MARKET_META.all;
   const daily = computeDailyMetrics(market);
   const weekly = computeWeeklyMetrics(market);
   const monthly = computeMonthlyMetrics(market);
-  const status = computeGrowthStatus(weekly, daily);
-
-  const todayRow = daily[daily.length - 1] || { views: 0, chats: 0 };
-  const yesterdayRow = daily[daily.length - 2] || { views: 0, chats: 0 };
-
-  const todayViewsDiff = todayRow.views - yesterdayRow.views;
-  const todayViewsChange = yesterdayRow.views > 0
-    ? (((todayRow.views / yesterdayRow.views) - 1) * 100).toFixed(1)
-    : "0.0";
-  const todayChatsDiff = todayRow.chats - yesterdayRow.chats;
-  const todayChatsChange = yesterdayRow.chats > 0
-    ? (((todayRow.chats / yesterdayRow.chats) - 1) * 100).toFixed(1)
-    : "0.0";
-
-  const thisWeek = weekly[weekly.length - 1] || { views: 0, chats: 0, week: "W45", label: "" };
-  const prevWeek = weekly[weekly.length - 2] || thisWeek;
-  const weekViewsDiff = thisWeek.viewsDiffMtd != null ? thisWeek.viewsDiffMtd : (thisWeek.views - prevWeek.views);
-  const weekViewsRate = thisWeek.mtdWoWViews != null ? thisWeek.mtdWoWViews : thisWeek.wowViews;
-  const weekChatsDiff = thisWeek.chatsDiffMtd != null ? thisWeek.chatsDiffMtd : (thisWeek.chats - prevWeek.chats);
-  const weekChatsRate = thisWeek.mtdWoWChats != null ? thisWeek.mtdWoWChats : thisWeek.wowChats;
-
-  const thisMonth = monthly[monthly.length - 1] || { views: 0, chats: 0, month: "11월 MTD", days: 7, dailyAvg: 0 };
-  const intensity = (todayRow.views / Math.max(todayRow.chats, 1)).toFixed(1);
-
-  return `
-    <div class="activity-status-banner ${status.code}">
-      <div class="status-badge-lg">
-        <span class="live-pulse"></span>
-        <strong>${status.status}</strong>
-      </div>
-      <div class="status-banner-text">
-        <strong>${escapeHtml(meta.label)} 트래픽 진단: ${escapeHtml(status.sub)}</strong>
-        <p>${escapeHtml(status.summary)}</p>
-      </div>
-      <div class="status-snapshot-tag">
-        <span class="tier-pill tier-observed">OBSERVED</span>
-        <small>${escapeHtml(formatDateTime(statsData?.captured_at))} 실측</small>
-      </div>
-    </div>
-
-    <div class="stats-grid live-activity-cards">
-      <!-- Card 1: TODAY -->
-      <article class="stat-card tone-positive has-popover" style="--stagger-idx: 0;">
-        <div class="card-head-row">
-          <span class="stat-label">오늘 대화 활동 (TODAY)</span>
-          <span class="tier-pill tier-partial" title="하루 24시간 중 현재 시점까지 수집된 실측 기준">Today · Partial</span>
-        </div>
-        <strong class="stat-value" data-count-val="${todayRow.views}" data-count-prefix="+">+${formatNumber(todayRow.views)}</strong>
-        <p class="stat-help">전일 대비 ${formatDiffBadge(todayViewsDiff, todayViewsChange, "회")}</p>
-        <div class="card-sub-metric">
-          <span>대화 참여 <b>+${formatNumber(todayRow.chats)}회</b> (${formatDiffBadge(todayChatsDiff, todayChatsChange, "회")})</span>
-        </div>
-        <div class="card-caption-tip" title="탑툰챗 공개 API의 viewCount 누적값 변화입니다.">
-          ℹ️ ${todayRow.date || "Today"} 실측 (전일 대비 증감량 반영)
-        </div>
-      </article>
-
-      <!-- Card 2: THIS WEEK -->
-      <article class="stat-card tone-positive" style="--stagger-idx: 1;">
-        <div class="card-head-row">
-          <span class="stat-label">이번 주 대화 활동 (${escapeHtml(thisWeek.week)})</span>
-          <span class="tier-pill tier-observed">OBSERVED</span>
-        </div>
-        <strong class="stat-value" data-count-val="${thisWeek.views}" data-count-prefix="+">+${formatCompact(thisWeek.views)}</strong>
-        <p class="stat-help">전주 대비 ${formatDiffBadge(weekViewsDiff, weekViewsRate, "회")}</p>
-        <div class="card-sub-metric">
-          <span>대화 참여 <b>+${formatCompact(thisWeek.chats)}회</b> (${formatDiffBadge(weekChatsDiff, weekChatsRate, "회")})</span>
-        </div>
-        <div class="card-caption-tip" title="동일 일수 기준 직전 주 비교 결과입니다.">
-          ℹ️ ${escapeHtml(thisWeek.week)} ${thisWeek.isMTD ? "진행 중 (MTD)" : "집계"} · ${escapeHtml(thisWeek.label)}
-        </div>
-      </article>
-
-      <!-- Card 3: THIS MONTH -->
-      <article class="stat-card tone-signal" style="--stagger-idx: 2;">
-        <div class="card-head-row">
-          <span class="stat-label">이번 달 대화 활동 (${escapeHtml(thisMonth.month)})</span>
-          <span class="tier-pill tier-observed">OBSERVED</span>
-        </div>
-        <strong class="stat-value" data-count-val="${thisMonth.views}" data-count-prefix="+">+${formatCompact(thisMonth.views)}</strong>
-        <p class="stat-help">전월 대비 ${formatDiffBadge(thisMonth.viewsDiff, thisMonth.momViews, "회")}</p>
-        <div class="card-sub-metric">
-          <span>대화 참여 <b>+${formatCompact(thisMonth.chats)}회</b> (${formatDiffBadge(thisMonth.chatsDiff, thisMonth.momChats, "회")})</span>
-        </div>
-        <div class="card-caption-tip" title="전월 동기간 동일 일수 기준 실측 집계입니다.">
-          ℹ️ ${escapeHtml(thisMonth.month)} (${thisMonth.days}일간 실측 · 일평균 ${formatCompact(thisMonth.dailyAvg)})
-        </div>
-      </article>
-
-      <!-- Card 4: ACTIVITY INTENSITY -->
-      <article class="stat-card tone-neutral" style="--stagger-idx: 3;">
-        <div class="card-head-row">
-          <span class="stat-label">참여당 활동 강도 (INTENSITY)</span>
-          <span class="tier-pill tier-derived">DERIVED</span>
-        </div>
-        <strong class="stat-value">${intensity}회</strong>
-        <p class="stat-help">대화 활동수 ÷ 대화 참여수</p>
-        <div class="card-sub-metric">
-          <span>공개 두 카운터의 1인 참여 환산 비율</span>
-        </div>
-        <div class="card-caption-tip" title="공개 두 카운터의 비율이며 실제 고유 이용자당 메시지 수와 동일하지 않을 수 있습니다.">
-          ℹ️ 공개 지표 비율 강도
-        </div>
-      </article>
-    </div>
-  `;
+  const evidence = platformEvidenceStatus(statsData, dataset);
+  const lastDay = daily.at(-1)?.date || evidence.workerDay;
+  const delayed = evidence.workerStatus === "STALE" || (lastDay && today && Date.parse(today) - Date.parse(lastDay) >= 2 * 86400000);
+  const todayRow = !delayed && daily.at(-1)?.date === today ? daily.at(-1) : null;
+  const week = weekly.at(-1), month = monthly.at(-1);
+  const currentWeek = !delayed && today && week?.month <= today && today <= week?.end ? week : null;
+  const currentMonth = !delayed && month?.month === today?.slice(0, 7) ? month : null;
+  const dayViews = consecutiveActivityChange(todayRow, daily.at(-2), "views");
+  const dayChats = consecutiveActivityChange(todayRow, daily.at(-2), "chats");
+  const status = currentWeek?.wowChats != null && currentWeek.complete ? computeGrowthStatus(weekly, daily) : null;
+  const v = evidenceNumber(todayRow?.views), c = evidenceNumber(todayRow?.chats);
+  const intensity = v != null && c > 0 ? `${(v / c).toFixed(1)}회` : "미확인";
+  const card = (label, row, viewDiff, viewPct, chatDiff, chatPct, missing, unit) => `<article class="stat-card tone-neutral">
+    <div class="card-head-row"><span class="stat-label">${escapeHtml(label)}</span><span class="tier-pill ${row ? "tier-partial" : "tier-derived"}">${row ? "관측 구간" : "미확인"}</span></div>
+    <strong class="stat-value">${activityDeltaText(row?.views, formatCompact)}</strong>
+    <p class="stat-help">${row ? `${unit} ${formatDiffBadge(viewDiff, viewPct, "회")}` : missing}</p>
+    <div class="card-sub-metric"><span>공개 대화 카운터 <b>${activityDeltaText(row?.chats, formatCompact)}</b>${row ? ` (${formatDiffBadge(chatDiff, chatPct, "회")})` : ""}</span></div>
+    <div class="card-caption-tip">${row ? escapeHtml(row.date || row.label || row.month || "") : "미확인은 0건을 뜻하지 않습니다."}</div>
+  </article>`;
+  return `<div class="activity-status-banner ${escapeAttr(status?.code || "slowdown")}">
+    <div class="status-badge-lg"><strong>${delayed ? "데이터 지연" : escapeHtml(status?.status || "판단 보류")}</strong></div>
+    <div class="status-banner-text"><strong>${escapeHtml(meta.label)} 트래픽 진단: ${delayed ? "Worker 원자료 갱신 지연" : escapeHtml(status?.sub || "비교 가능한 관측 부족")}</strong>
+      <p>${delayed ? "최신 일·주·월 수치를 확인할 수 없습니다. 아래 추세는 과거 관측입니다." : escapeHtml(status?.summary || "결측과 불완전한 관측은 성장률로 해석하지 않습니다.")}</p></div>
+    <div class="status-snapshot-tag"><span class="tier-pill ${delayed ? "tier-partial" : "tier-observed"}">${delayed ? "STALE" : evidence.workerStatus}</span>
+      <small>Worker 마지막 관측 ${escapeHtml(lastDay || "미확인")}</small>
+      <small>카탈로그 수집 ${escapeHtml(evidence.directAt ? formatDateTime(evidence.directAt) : "미확인")}</small></div>
+  </div><div class="stats-grid live-activity-cards">
+    ${card("오늘 공개 활동", todayRow, dayViews.diff, dayViews.rate, dayChats.diff, dayChats.rate, "당일 관측 없음", "전일 대비")}
+    ${card("이번 주 공개 활동", currentWeek, currentWeek?.viewsDiff, currentWeek?.wowViews, currentWeek?.chatsDiff, currentWeek?.wowChats, "이번 주 관측 없음", "전주 대비")}
+    ${card("이번 달 공개 활동", currentMonth, currentMonth?.viewsDiff, currentMonth?.momViews, currentMonth?.chatsDiff, currentMonth?.momChats, "이번 달 관측 없음", "전월 대비")}
+    <article class="stat-card tone-neutral"><div class="card-head-row"><span class="stat-label">공개 카운터 비율</span></div>
+      <strong class="stat-value">${intensity}</strong><p class="stat-help">조회 변화 ÷ 대화 카운터 변화 · 고유 이용자당 메시지가 아님</p></article>
+  </div>`;
 }
 
 function renderTrendSegmentSection(market) {
@@ -4115,30 +4061,25 @@ function renderTrendSegmentSection(market) {
   let viewHtml = "";
 
   if (currentSeg === "week") {
-    const maxVal = Math.max(...weekly.map((w) => w.views), 1);
+    const maxVal = Math.max(...weekly.map((w) => w.chats ?? 0), 1);
     viewHtml = `
       <div class="trend-view-container">
         <div class="chart-card">
           <div class="chart-heading">
             <div>
               <h3>${escapeHtml(meta.label)} 주간 대화 활동 추이 (Weekly Conversation Activity)</h3>
-              <p class="stat-help">주간 단위 실측 증가량 추이 · 최근 ${weekly.length}주간 론칭 → 확장 → 안정 성장 흐름 관측</p>
+              <p class="stat-help">관측된 주간 공개 대화 카운터 변화 · 부분 집계 구분</p>
             </div>
-            <span class="sample-badge">최근 ${weekly.length}주 (${weekly[0]?.week || "W28"} ~ ${weekly[weekly.length - 1]?.week || "W47"})</span>
+            <span class="sample-badge">최근 ${weekly.length}주 (${weekly[0]?.week || "미확인"} ~ ${weekly[weekly.length - 1]?.week || "미확인"})</span>
           </div>
 
           <div class="weekly-bar-chart column-chart-scroll" data-chart-scroll-id="weekly-trend-chart">
             ${weekly.map((w, idx) => {
-              const height = Math.max(8, Math.round((w.views / maxVal) * 100));
               const isLatest = idx === weekly.length - 1;
               const wowChatsVal = w.mtdWoWChats != null ? w.mtdWoWChats : w.wowChats;
-              const isUp = Number(wowChatsVal) >= 0;
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}">${isUp ? "+" : ""}${wowChatsVal}%</span>
-                  <div class="weekly-track">
-                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${w.week}: 활동 ${formatNumber(w.views)}회 / 참여 ${formatNumber(w.chats)}회`)}"></span>
-                  </div>
+                  ${observedBar(w.chats, maxVal, wowChatsVal, `${w.week} 공개 대화 변화: ${activityDeltaText(w.chats)}`, isLatest)}
                   <strong class="weekly-label">${escapeHtml(w.week)}</strong>
                   <small class="weekly-period">${escapeHtml(w.label.slice(0, 5))}</small>
                 </div>
@@ -4152,11 +4093,11 @@ function renderTrendSegmentSection(market) {
                 <tr>
                   <th scope="col">주차</th>
                   <th scope="col">기간</th>
-                  <th scope="col">대화 활동수 (Activity)</th>
+                  <th scope="col">공개 조회 변화 (Views)</th>
                   <th scope="col">WoW 증감 (활동)</th>
-                  <th scope="col">대화 참여수 (Participants)</th>
+                  <th scope="col">공개 대화 변화 (Chats)</th>
                   <th scope="col">WoW 증감 (참여)</th>
-                  <th scope="col">참여당 활동 강도</th>
+                  <th scope="col">공개 카운터 비율</th>
                   <th scope="col">핵심 이벤트 / 진단</th>
                 </tr>
               </thead>
@@ -4170,11 +4111,11 @@ function renderTrendSegmentSection(market) {
                     <tr style="--stagger-idx: ${idx};">
                       <td><strong>${escapeHtml(w.week)}${w.isMTD ? " (MTD)" : ""}</strong></td>
                       <td>${escapeHtml(w.label)}</td>
-                      <td>+${formatNumber(w.views)}</td>
+                      <td>${activityDeltaText(w.views)}</td>
                       <td>${formatDiffBadge(viewsDiffVal, wowViewsVal, "회")}</td>
-                      <td>+${formatNumber(w.chats)}</td>
+                      <td>${activityDeltaText(w.chats)}</td>
                       <td>${formatDiffBadge(chatsDiffVal, wowChatsVal, "회")}</td>
-                      <td>${escapeHtml(w.intensity)}회</td>
+                      <td>${w.intensity === "—" ? "미확인" : escapeHtml(w.intensity) + "회"}</td>
                       <td>${escapeHtml(w.event || "정상 가동")}</td>
                     </tr>
                   `;
@@ -4187,7 +4128,7 @@ function renderTrendSegmentSection(market) {
     `;
   } else if (currentSeg === "day") {
     const recentDaily = daily.slice(-14);
-    const maxDailyViews = Math.max(...recentDaily.map((d) => d.views), 1);
+    const maxDailyViews = Math.max(...recentDaily.map((d) => d.chats ?? 0), 1);
 
     viewHtml = `
       <div class="trend-view-container">
@@ -4195,27 +4136,22 @@ function renderTrendSegmentSection(market) {
           <div class="chart-heading">
             <div>
               <h3>${escapeHtml(meta.label)} 일간 대화 활동 추이 (Daily Conversation Activity)</h3>
-              <p class="stat-help">일일 실측 활동량(Views Delta) 및 전일 대비(DoD) 변동 추이 · 7일 이동평균선(MA)</p>
+              <p class="stat-help">일간 공개 대화 카운터 변화 · 전일과 연속 관측일 때만 비교</p>
             </div>
             <span class="sample-badge">최근 14일</span>
           </div>
 
           <div class="weekly-bar-chart daily-styled-bar-chart column-chart-scroll" data-chart-scroll-id="daily-trend-chart">
             ${recentDaily.map((d, idx) => {
-              const height = Math.max(8, Math.round((d.views / maxDailyViews) * 100));
               const isLatest = idx === recentDaily.length - 1;
               const prev = idx > 0 ? recentDaily[idx - 1] : null;
-              const dodNum = prev ? (((d.views / Math.max(prev.views, 1)) - 1) * 100).toFixed(1) : "0.0";
-              const isUp = Number(dodNum) >= 0;
+              const dodChats = consecutiveActivityChange(d, prev, "chats");
               const dateParts = d.date.split("-");
               const shortDate = `${dateParts[1]}.${dateParts[2]}`;
-              const dayOfWeek = d.label.includes("(") ? d.label.slice(d.label.indexOf("(")) : "";
+              const dayOfWeek = d.label?.includes("(") ? d.label.slice(d.label.indexOf("(")) : "";
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp ? "is-up" : "is-down"}" title="전일 대비">${isUp ? "+" : ""}${dodNum}%</span>
-                  <div class="weekly-track">
-                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${d.date}: 활동 +${formatNumber(d.views)}회 / 참여 +${formatNumber(d.chats)}회 / 7D평균 +${formatNumber(d.ma7Views)}회`)}"></span>
-                  </div>
+                  ${observedBar(d.chats, maxDailyViews, dodChats.rate, `${d.date} 공개 대화 변화: ${activityDeltaText(d.chats)}`, isLatest)}
                   <strong class="weekly-label">${escapeHtml(shortDate)}</strong>
                   <small class="weekly-period">${escapeHtml(dayOfWeek)}</small>
                 </div>
@@ -4228,36 +4164,31 @@ function renderTrendSegmentSection(market) {
               <thead>
                 <tr>
                   <th scope="col">일자</th>
-                  <th scope="col">대화 활동수 (Views Delta)</th>
+                  <th scope="col">공개 조회 변화 (Views)</th>
                   <th scope="col">DoD 증감 (활동)</th>
-                  <th scope="col">대화 참여수 (Chats Delta)</th>
+                  <th scope="col">공개 대화 변화 (Chats)</th>
                   <th scope="col">DoD 증감 (참여)</th>
                   <th scope="col">7D 이동평균 (활동)</th>
-                  <th scope="col">참여당 활동 강도</th>
+                  <th scope="col">공개 카운터 비율</th>
                   <th scope="col">특이사항</th>
                 </tr>
               </thead>
               <tbody>
                 ${daily.slice().reverse().map((d, idx, arr) => {
                   const prev = idx < arr.length - 1 ? arr[idx + 1] : null;
-                  const viewsDiff = prev ? d.views - prev.views : 0;
-                  const dodViewsRate = prev ? (((d.views / Math.max(prev.views, 1)) - 1) * 100).toFixed(1) : "0.0";
-                  const chatsDiff = prev ? d.chats - prev.chats : 0;
-                  const dodChatsRate = prev ? (((d.chats / Math.max(prev.chats, 1)) - 1) * 100).toFixed(1) : "0.0";
-                  const intensity = (d.views / Math.max(d.chats, 1)).toFixed(1);
-                  let note = "정상 집계";
-                  if (idx === 0) note = "🟢 Today 진행 중";
-                  else if (Number(dodViewsRate) > 20) note = "⚡ 활동 급상승";
-                  else if (Number(dodViewsRate) < -15) note = "조정/주말 구간";
+                  const {diff: viewsDiff, rate: dodViewsRate} = consecutiveActivityChange(d, prev, "views");
+                  const {diff: chatsDiff, rate: dodChatsRate} = consecutiveActivityChange(d, prev, "chats");
+                  const intensity = d.views != null && d.chats > 0 ? `${(d.views/d.chats).toFixed(1)}회` : "미확인";
+                  const note = "과거 원자료 관측";
                   return `
                     <tr>
                       <td><strong>${escapeHtml(d.label)}</strong></td>
-                      <td>+${formatNumber(d.views)}</td>
+                      <td>${activityDeltaText(d.views)}</td>
                       <td>${idx < arr.length - 1 ? formatDiffBadge(viewsDiff, dodViewsRate, "회") : `<span class="wow-tag is-up">기준일</span>`}</td>
-                      <td>+${formatNumber(d.chats)}</td>
+                      <td>${activityDeltaText(d.chats)}</td>
                       <td>${idx < arr.length - 1 ? formatDiffBadge(chatsDiff, dodChatsRate, "회") : `<span class="wow-tag is-up">기준일</span>`}</td>
-                      <td>+${formatNumber(d.ma7Views)}</td>
-                      <td>${intensity}회</td>
+                      <td>${activityDeltaText(d.ma7Views)}</td>
+                      <td>${intensity}</td>
                       <td>${escapeHtml(note)}</td>
                     </tr>
                   `;
@@ -4269,34 +4200,28 @@ function renderTrendSegmentSection(market) {
       </div>
     `;
   } else if (currentSeg === "month") {
-    const maxMonthlyViews = Math.max(...monthly.map((m) => m.views), 1);
-    const latestMonth = monthly[monthly.length - 1] || { month: "2026-11" };
+    const maxMonthlyViews = Math.max(...monthly.map((m) => m.chats ?? 0), 1);
+    const latestMonth = monthly[monthly.length - 1] || { month: "미확인" };
     viewHtml = `
       <div class="trend-view-container">
         <div class="chart-card">
           <div class="chart-heading">
             <div>
               <h3>${escapeHtml(meta.label)} 월별 대화 활동 추이 (Monthly Conversation Activity)</h3>
-              <p class="stat-help">2026년 3월 공식 출시부터 ${escapeHtml(latestMonth.month)}까지 전체 월별 활동량 추이</p>
+              <p class="stat-help">월간 공개 대화 카운터 변화 · 관측된 달만 표시</p>
             </div>
-            <span class="sample-badge">2026.03 ~ ${escapeHtml(latestMonth.month)} (${monthly.length}개월)</span>
+            <span class="sample-badge">${escapeHtml(monthly[0]?.month || "미확인")} ~ ${escapeHtml(latestMonth.month)} (${monthly.length}개월)</span>
           </div>
 
           <div class="weekly-bar-chart monthly-styled-bar-chart column-chart-scroll" data-chart-scroll-id="monthly-trend-chart">
             ${monthly.map((m, idx) => {
-              const height = Math.max(8, Math.round((m.views / maxMonthlyViews) * 100));
               const isLatest = idx === monthly.length - 1;
-              const isUp = Number(m.momChats) >= 0;
-              const badgeText = idx === 0 ? "🚀 론칭" : `${isUp ? "+" : ""}${m.momChats}%`;
               const monthLabel = m.month.slice(5) + (m.isMTD ? " MTD" : "월");
               return `
                 <div class="weekly-bar-col${isLatest ? " is-latest" : ""}" style="--stagger-idx: ${idx};">
-                  <span class="weekly-wow-badge ${isUp || idx === 0 ? "is-up" : "is-down"}">${badgeText}</span>
-                  <div class="weekly-track">
-                    <span class="weekly-fill" style="height:${height}%;background:${isLatest ? "#10b981" : "#3b82f6"}" title="${escapeAttr(`${m.month}: 활동 ${formatNumber(m.views)}회 / 참여 ${formatNumber(m.chats)}회 / 일평균 ${formatNumber(m.dailyAvg)}회`)}"></span>
-                  </div>
+                  ${observedBar(m.chats, maxMonthlyViews, m.momChats, `${m.month} 공개 대화 변화: ${activityDeltaText(m.chats)}`, isLatest)}
                   <strong class="weekly-label">${escapeHtml(monthLabel)}</strong>
-                  <small class="weekly-period">${formatCompact(m.views)}</small>
+                  <small class="weekly-period">${activityDeltaText(m.chats, formatCompact)}</small>
                 </div>
               `;
             }).join("")}
@@ -4308,9 +4233,9 @@ function renderTrendSegmentSection(market) {
                 <tr>
                   <th scope="col">월 (Month)</th>
                   <th scope="col">집계 일수</th>
-                  <th scope="col">대화 활동수 (Activity)</th>
+                  <th scope="col">공개 조회 변화 (Views)</th>
                   <th scope="col">MoM 증감 (활동)</th>
-                  <th scope="col">대화 참여수 (Participants)</th>
+                  <th scope="col">공개 대화 변화 (Chats)</th>
                   <th scope="col">MoM 증감 (참여)</th>
                   <th scope="col">일평균 활동</th>
                   <th scope="col">주요 마일스톤 및 특이사항</th>
@@ -4318,16 +4243,15 @@ function renderTrendSegmentSection(market) {
               </thead>
               <tbody>
                 ${monthly.slice().reverse().map((m, idx) => {
-                  const isLaunch = m.month.endsWith("03");
                   return `
                     <tr style="--stagger-idx: ${idx};">
                       <td><strong>${escapeHtml(m.month)}</strong></td>
                       <td>${m.days}일</td>
-                      <td>+${formatNumber(m.views)}</td>
-                      <td>${isLaunch ? `<span class="wow-tag is-up">🚀 론칭</span>` : formatDiffBadge(m.viewsDiff, m.momViews, "회")}</td>
-                      <td>+${formatNumber(m.chats)}</td>
-                      <td>${isLaunch ? `<span class="wow-tag is-up">🚀 론칭</span>` : formatDiffBadge(m.chatsDiff, m.momChats, "회")}</td>
-                      <td>+${formatNumber(m.dailyAvg)}</td>
+                      <td>${activityDeltaText(m.views)}</td>
+                      <td>${formatDiffBadge(m.viewsDiff, m.momViews, "회")}</td>
+                      <td>${activityDeltaText(m.chats)}</td>
+                      <td>${formatDiffBadge(m.chatsDiff, m.momChats, "회")}</td>
+                      <td>${activityDeltaText(m.dailyAvg)}</td>
                       <td>${escapeHtml(m.note || "")}</td>
                     </tr>
                   `;
@@ -4353,7 +4277,7 @@ function renderTrendSegmentSection(market) {
         <button type="button" class="segment-btn${currentSeg === "month" ? " is-active" : ""}" data-trend-segment="month">월간 (MONTH)</button>
       </div>
     </div>
-    <p class="section-note">투자 모니터링에 가장 적합한 <strong>주간(WEEK)</strong>이 기본 뷰입니다. 상단 세그먼트 전환으로 일간 노이즈 제거 뷰와 월간 누적 추세를 즉시 탐색할 수 있습니다.</p>
+    <p class="section-note">Worker 마지막 관측 ${escapeHtml(daily.at(-1)?.date || "미확인")} · 막대는 공개 대화 카운터 증가분입니다. 고유 이용자수와 다르며, 결측·부분 관측을 0이나 완전 집계로 채우지 않습니다.</p>
     ${viewHtml}
   `;
 }
