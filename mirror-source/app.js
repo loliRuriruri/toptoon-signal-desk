@@ -1556,12 +1556,50 @@ function restoreLinkedCharacter() {
   openDialog(state.linkedCharacter,document.querySelector('[data-view="characters"]'),state.statsMarket);
   if (activeDialog) activeDialog.linkedFromRoute=true;
 }
+let trackerMotionView = "";
+let trackerMotionMarket = "";
+function playTrackerRouteMotion() {
+  const previous = trackerMotionView;
+  if (previous === state.view) return;
+  trackerMotionView = state.view;
+  if (state.view !== "characters") trackerMotionMarket = "";
+  if (!previous || state.view === "settings" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const heading = ({stats:els.statsView,validation:els.validationView,characters:els.characterView})[state.view]
+    ?.querySelector(".panel-heading, .dashboard-heading, .validation-intro");
+  if (!heading) return;
+  heading.querySelector(".tracker-route-wipe")?.remove();
+  const curtain = document.createElement("span");
+  curtain.className = "tracker-route-wipe";
+  curtain.setAttribute("aria-hidden", "true");
+  heading.classList.add("tracker-route-heading");
+  heading.append(curtain);
+  curtain.addEventListener("animationend", () => curtain.remove(), {once:true});
+  setTimeout(() => curtain.remove(), 950);
+  const title = heading.querySelector("h2");
+  if (title && typeof title.animate === "function")
+    title.animate([{clipPath:"inset(0 100% 0 0)", transform:"translateY(4px)"},
+      {clipPath:"inset(0 0 0 0)", transform:"translateY(0)"}],
+      {duration:250, easing:"cubic-bezier(.22,1,.36,1)", id:"catalog-heading-mask"});
+}
+function playCatalogResultMotion() {
+  if (state.view !== "characters" || trackerMotionMarket === state.market) return;
+  trackerMotionMarket = state.market;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const container = els.tbody.getClientRects().length ? els.tbody : els.cardList;
+  for (const [i, row] of Array.from(container.children).slice(0, 6).entries()) {
+    row.style.setProperty("--catalog-seq", String(i));
+    row.classList.add("catalog-row-intro");
+  }
+}
+
+
 function render() {
   if (!dataset) return;
   els.statsView.hidden = state.view !== "stats";
   els.validationView.hidden = state.view !== "validation";
   els.characterView.hidden = state.view !== "characters";
   if (els.settingsView) els.settingsView.hidden = state.view !== "settings";
+
   renderStatsDashboard();
   playPrimaryKpiEntrance();
   renderValidationDashboard();
@@ -1570,6 +1608,7 @@ function render() {
   updateSegmentGliders();
   syncColumnChartScrolls();
   triggerCountUpAnimations();
+  playTrackerRouteMotion();
 }
 
 function getSettingsProviders() {
@@ -3776,6 +3815,7 @@ function renderCharacterView() {
   els.emptyState.hidden = filtered.length > 0;
   els.tbody.innerHTML = filtered.map((item, idx) => renderTableRow(item, idx)).join("");
   els.cardList.innerHTML = filtered.map((item, idx) => renderCard(item, idx)).join("");
+  playCatalogResultMotion();
   bindResultButtons();
 }
 
@@ -3870,12 +3910,12 @@ function renderTableRow(item, idx = 0) {
         </button>
       </td>
       <td>${escapeHtml(model.work)}</td>
-      <td>${renderMarketPills(model.markets, model.market)}</td>
+      <td class="catalog-market-cell">${renderMarketPills(model.markets, model.market)}</td>
       <td class="metric">${formatNumber(model.views)}</td>
       <td class="metric">${renderDualDeltaBadge(activity?.delta, daily?.delta, "조회 증가 데이터 없음")}</td>
       <td class="metric">${formatNumber(model.chats)}</td>
       <td class="metric">${renderDualDeltaBadge(activity?.chat_delta, daily?.chat_delta, "대화 증가 데이터 없음")}</td>
-      <td>${escapeHtml(model.counterparts)}</td>
+      <td class="catalog-counterparts">${escapeHtml(model.counterparts)}</td>
     </tr>
   `;
 }
