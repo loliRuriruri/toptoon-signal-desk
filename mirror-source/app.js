@@ -477,7 +477,7 @@ function bindEvents() {
   });
 
   els.viewTabs.forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
       const changed = state.view !== button.dataset.view;
       state.view = button.dataset.view;
       if (changed || state.view === "stats") state.dashboardSection = "";
@@ -485,6 +485,7 @@ function bindEvents() {
       render();
       writeHash();
       if (changed || state.view === "stats") window.scrollTo({ top:0, behavior:"instant" });
+      if (changed && event.isTrusted) playMainTabAccent(button);
     });
   });
 
@@ -1419,9 +1420,30 @@ function writeHash() {
   if (window.location.hash !== next) history.replaceState(null, "", next);
 }
 
+function playMainTabAccent(button) {
+  if (!button?.closest(".view-tabs") || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelector(".view-tabs .main-tab-pulse")?.remove();
+  const pulse=document.createElement("span");
+  pulse.className="main-tab-pulse";
+  pulse.setAttribute("aria-hidden","true");
+  for (const part of ["ring","sweep","flip","offset"]) {
+    const piece=document.createElement("i");
+    piece.className="main-tab-pulse-"+part;
+    pulse.append(piece);
+  }
+  button.append(pulse);
+  setTimeout(()=>pulse.remove(),400);
+}
+
+
 function syncControls() {
   els.viewTabs.forEach((button) => {
-    button.setAttribute("aria-selected", String(button.dataset.view === state.view));
+    const current=button.dataset.view === state.view;
+    button.setAttribute("aria-selected",String(current));
+    if (button.closest(".view-tabs")) {
+      if (current) button.setAttribute("aria-current","page");
+      else button.removeAttribute("aria-current");
+    }
   });
   els.marketTabs.forEach((button) => {
     button.setAttribute("aria-selected", String(button.dataset.market === state.market));
@@ -1798,6 +1820,7 @@ function renderStatsDashboard() {
   if (els.sectionOverview) els.sectionOverview.innerHTML = renderLiveActivitySection(currentMarket);
   if (els.sectionTrends) els.sectionTrends.innerHTML = renderTrendSegmentSection(currentMarket);
   if (els.sectionLaunch) els.sectionLaunch.innerHTML = renderGrowthSinceLaunch();
+  bindObservationJourneyMotion();
   if (els.sectionMarkets) els.sectionMarkets.innerHTML = renderMarketsAndMultiSection(currentMarket);
   if (els.sectionSignals) els.sectionSignals.innerHTML = renderAnalyticalSignalsSection(currentMarket);
   const multiHistory = document.getElementById("section-multi-history");
@@ -5406,6 +5429,15 @@ function weeklyViewGapReason(w,p,valid,rate) {
 }
 
 
+function weeklyChangeText(current, prior) {
+  if (!Number.isFinite(current) || !Number.isFinite(prior) || prior<=0) return "비교 불가";
+  const diff=current-prior, pct=diff/prior*100;
+  if (diff===0) return "0.0% (같음)";
+  if (Math.abs(pct)<.1) return "0.1% 미만 "+(diff<0?"감소":"증가");
+  return (pct>0?"+":"")+pct.toFixed(1)+"%";
+}
+
+
 function renderWeeklyComboChart(weekly) {
   const lookup = new Map(weekly.filter(w => /^W\d+$/.test(w.week)).map(w => [Number(w.week.slice(1)),w]));
   const keys = [...lookup.keys()].sort((a,b)=>a-b);
@@ -5439,7 +5471,7 @@ function renderWeeklyComboChart(weekly) {
     const coord=x(i), src=names[w?.viewSource] || names.missing;
     const partial=views!=null && w.viewDays<7;
     const lab= "W"+n+" · "+(w?.label?w.label+" · ":"")+(views==null?"관측 없음":formatNumber(views)+"회 · "+src+" · "+w.viewDays+"/7일")+
-      (rate==null?" · 전주 비교 불가: "+reason:" · 전주 대비 "+tickRate(rate));
+      (rate==null?" · 전주 비교 불가: "+reason:" · 전주 대비 "+weeklyChangeText(views,lookup.get(n-1)?.views));
     const barW = Math.min(25,slot*.68);
     const graphic=views==null
       ? `<text class="combo-no-mark" data-combo-missing="true" x="${coord}" y="${bottom-8}" text-anchor="middle">—</text>`
@@ -5457,6 +5489,15 @@ function renderWeeklyComboChart(weekly) {
     return `<path class="combo-line" data-combo-segment="true" d="M${x(i-1)} ${rateY(prev.rate)}L${x(i)} ${rateY(p.rate)}" pathLength="1"/>`;
   }).join("");
   const dots=points.filter(p=>p.rate!=null).map(p=>`<circle class="combo-point" data-combo-rate="${p.rate}" data-combo-week="W${p.n}" cx="${x(p.i)}" cy="${rateY(p.rate)}" r="3.7"/>`).join("");
+  const latest=points.at(-1);
+  const latestValid=points.filter(p=>p.rate!=null).at(-1);
+  const basis=latestValid ? lookup.get(latestValid.n-1) : null;
+  const diff=latestValid && basis ? latestValid.views-basis.views : 0;
+  const caption = latestValid && basis
+    ? `<p data-combo-reference>마지막 비교: ${basis.week} (${formatNumber(basis.views)}회) → W${latestValid.n} (${formatNumber(latestValid.views)}회) <strong>${weeklyChangeText(latestValid.views,basis.views)}</strong> · ${formatNumber(Math.abs(diff))}회 ${diff<0?"감소":diff>0?"증가":"차이"}</p>`
+    : '<p data-combo-reference>비교할 수 있는 주가 아직 없습니다.</p>';
+  const current = latest?.rate==null && latest?.reason
+    ? `<p data-combo-current>최신 W${latest.n} · ${latest.views!=null?latest.w.viewDays+"/7일 · ":""}비교 불가 (${latest.reason})</p>` : "";
   return `<figure class="weekly-combo" data-weekly-combo>
     <figcaption class="combo-legend"><span class="combo-key bar-key">막대 · 조회 증가 (회) · 왼쪽 축</span><span class="combo-key rate-key">선과 점 · 전주 대비 (%) · 오른쪽 축</span><span class="combo-key partial-key">표시된 일수만 집계</span><span class="combo-key reference-key">초기 참고 추정</span><span class="combo-key mixed-key">여러 출처가 섞인 집계</span></figcaption>
     <p class="combo-basis-note">막대가 있어도 아래에 비교 불가 사유가 적힌 주에는 노란 선이 없습니다.</p>
@@ -5467,6 +5508,7 @@ function renderWeeklyComboChart(weekly) {
         ${bars}<g aria-hidden="true" class="combo-line-layer">${lines}${dots}</g>
       </svg>
     </div>
+    <div class="combo-rate-context">${caption}${current}<p>변화율 = (이번 주 조회 증가 − 전주 조회 증가) ÷ 전주 조회 증가 × 100.</p></div>
     <p class="combo-disclosure">초기 참고 추정·외부 자료·직접 수집을 섞어 비교하지 않습니다. 양쪽 주가 같은 기준으로 각각 7일 관측되고 전주가 0회보다 클 때만 증감률을 표시합니다. —는 관측 없음입니다.</p>
   </figure>`;
 }
@@ -5747,42 +5789,77 @@ function renderTrendSegmentSection(market) {
   `;
 }
 
+let observationJourneyObserver;
+let observationJourneyPlayed = false;
+
+function bindObservationJourneyMotion() {
+  observationJourneyObserver?.disconnect();
+  const root = document.querySelector("[data-observation-journey]");
+  if (!root || observationJourneyPlayed || typeof IntersectionObserver !== "function" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  observationJourneyObserver = new IntersectionObserver((entries, observer) => {
+    if (!entries.some(entry=>entry.isIntersecting)) return;
+    observationJourneyPlayed = true;
+    root.classList.add("event-journey-enter");
+    observer.disconnect();
+  }, {threshold:0.08});
+  observationJourneyObserver.observe(root);
+}
+
 function renderGrowthSinceLaunch() {
   const milestones = [
-    { date: "2026.03.13", title: "ToptoonChat 공식 론칭", desc: "한국 탑툰 본진에 AI 캐릭터챗 최초 도입" },
-    { date: "2026.06.18", title: "탑툰 코인 연동", desc: "기존 웹툰 결제 코인으로 캐릭터챗 이용 지원 (과금 허들 인하)" },
-    { date: "2026.07.08", title: "일본(JP) 서비스 오픈", desc: "탑툰 재팬 독자 직영 플랫폼 론칭 · 해외 진출 시동" },
-    { date: "2026.07.28", title: "대만(TW) 서비스 오픈", desc: "중화권 직영 플랫폼 현지화 서비스 개시" },
-    { date: "2026.08.05", title: "글로벌(Global/NA) 오픈", desc: "영문권 직영 서비스 론칭으로 글로벌 4개 시장 완비" },
-    { date: "2026.08.28", title: "MULTI 인터랙티브 론칭", desc: "다자간 대화 및 특화 모드 론칭으로 활동성 견인" },
-    { date: "2026.09.10", title: "상호변경 '엔키AX' 및 AI 사업목적 추가", desc: "임시주총 의결 · '탑코미디어'에서 '엔키AX'로 사명 변경 및 AI 신사업 목적 4종 정식 추가" },
-    { date: "2026.10.15", title: "대만 MULTI 확장 및 480종 라인업", desc: "대만 시장 다자간 모드 론칭 및 4개국 전체 캐릭터 라인업 480종 돌파" },
-    { date: "2026.11.06", title: "해외 활동 비중 50% 과반 돌파", desc: "일본·대만·글로벌 해외 합산 주간 활동량이 국내 본진을 넘어서며 글로벌 확장 입증" },
-    { date: "2026.11.24 (현재)", title: "누적 2.4억 조회 · 293만 대화 도달", desc: "4개 시장 통합 누적 2.4억 조회 달성 및 주간 1,000만 회 순항", isLatest: true }
+    {date:"2026-03-13", phase:"출시", title:"ToptoonChat 공식 론칭", desc:"한국 탑툰에 AI 캐릭터챗 기능이 도입된 것으로 기록돼 있습니다."},
+    {date:"2026-06-18", phase:"기능", title:"탑툰 코인 연동", desc:"기존 탑툰 코인으로 캐릭터챗을 이용할 수 있게 됐다는 기록입니다."},
+    {date:"2026-07-08", phase:"시장", title:"일본 서비스 오픈", desc:"탑툰 재팬에서 캐릭터챗을 시작했다는 기록입니다."},
+    {date:"2026-07-28", phase:"시장", title:"대만 서비스 오픈", desc:"대만용 서비스 시작이 기록돼 있습니다."},
+    {date:"2026-08-05", phase:"시장", title:"글로벌 서비스 오픈", desc:"영문권 서비스 시작이 기록돼 있습니다."},
+    {date:"2026-08-28", phase:"기능", title:"MULTI 인터랙티브 론칭", desc:"다자간 대화 및 특화 모드가 추가됐다는 기록입니다."},
+    {date:"2026-09-10", phase:"회사", title:"엔키AX로 상호 변경 및 AI 사업목적 추가", desc:"임시주주총회 결과와 상호변경 공시가 등록된 날입니다.", receipt:"20260910900142", meeting:"20260910900141"},
+    {date:"2026-10-15", phase:"기능", title:"대만 MULTI 확장과 라인업 480종 기록", desc:"대만 다자간 모드 및 전체 캐릭터 수에 관한 참고 기록입니다."},
+    {date:"2026-11-06", phase:"집계", title:"해외 활동 비중 과반 기록", desc:"당시 해외 합산 활동 비중이 50%를 넘었다는 내부 참고 기록입니다. 동일 기준의 원자료 링크는 없습니다."},
+    {date:"2026-11-24", phase:"집계", title:"누적 2.4억 조회 · 293만 대화 참고 기록", desc:"해당 날짜의 누적 공개 카운터 참고치입니다. 현재 수치가 아닙니다."}
   ];
-
+  const filings=officialSignalsData?.providers?.opendart?.disclosures;
+  const safeFilingLink = receipt => Array.isArray(filings) && filings.some(r=>r?.receipt_no===receipt)
+    ? "https://dart.fss.or.kr/dsaf001/main.do?rcpNo="+receipt : "";
+  const cleanRows=Object.entries(officialHomeBannersData?.markets||{})
+    .filter(([market,row])=>MARKET_ORDER.includes(market) && row?.status==="ok" &&
+      typeof row.observed_at==="string" && Number.isFinite(Date.parse(row.observed_at)) && Array.isArray(row.items));
+  const newest=cleanRows.map(([,r])=>r.observed_at).sort().at(-1);
+  if (newest) {
+    const date = new Date(Date.parse(newest)+9*3600000).toISOString().slice(0,10);
+    const matched=cleanRows.filter(([,r])=>r.observed_at===newest);
+    milestones.push({date,phase:"홈 배너",title:"공식 홈 배너 확인",
+      desc:matched.map(([key,r])=>MARKET_META[key].label+" "+r.items.length+"개").join(" · ")+
+        ". 해당 시점의 노출 목록이며 시작일·클릭·매출은 확인하지 않았습니다.",
+      observed:true, observedAt:newest});
+  }
   return `
     <div class="panel-heading compact-heading">
-      <div>
-        <p class="section-kicker">03 · GROWTH SINCE LAUNCH</p>
-        <h2>론칭 이후 전체 성장 곡선 및 핵심 이벤트</h2>
-      </div>
-      <span class="sample-badge">2026.03 ~ 2026.11 (현재 최신)</span>
+      <div><p class="section-kicker">관측 타임라인</p><h2>출시 이후 핵심 이벤트</h2></div>
     </div>
-    <p class="section-note">2026년 3월 공식 출시부터 4개국 확장, 상호변경(엔키AX), 다자간 MULTI 확대 및 11월 현재 지표까지 검증된 마일스톤 이벤트를 기록합니다.</p>
-
-    <div class="milestone-timeline">
-      ${milestones.map((m) => `
-        <div id="milestone-${escapeAttr(m.date.slice(0,10).replaceAll(".","-"))}" class="milestone-card${m.isLatest ? " is-latest" : ""}">
-          <span class="milestone-date">📅 ${escapeHtml(m.date)}</span>
-          <strong class="milestone-title">${escapeHtml(m.title)}</strong>
-          <p class="milestone-desc">${escapeHtml(m.desc)}</p>
-          <a class="dashboard-inline-link" href="${escapeAttr(linkedContextHref("history",null,m.date.slice(0,10).replaceAll(".","-")))}">이 이벤트 링크</a>
-        </div>
-      `).join("")}
-    </div>
+    <p class="section-note">날짜순 기록입니다. 참고 이력, 공시 링크, 실제 관측을 구분하며 이벤트가 수치 변화를 일으켰다는 뜻은 아닙니다.</p>
+    <ol class="event-journey" data-observation-journey aria-label="핵심 이벤트 날짜순">
+      ${milestones.map((m,i)=>{
+        const filing=m.receipt ? safeFilingLink(m.receipt):"";
+        const meeting=m.meeting ? safeFilingLink(m.meeting):"";
+        const source=m.observed?"실제 관측":filing?"공시 링크":"참고 이력";
+        const tone=m.observed?"observed":filing?"filing":"reference";
+        return `<li id="milestone-${m.date}" class="event-journey-item" data-event-evidence="${tone}" style="--event-seq:${Math.min(i,4)}">
+          <div class="event-journey-meta"><time datetime="${m.date}">${escapeHtml(m.date.replaceAll("-","."))}</time><span>${escapeHtml(m.phase)}</span><strong>${source}</strong></div>
+          <h3>${escapeHtml(m.title)}</h3><p>${escapeHtml(m.desc)}</p>
+          <div class="event-journey-links">
+            ${filing ? `<a class="dashboard-inline-link" href="${escapeAttr(filing)}">상호변경 공시</a>` : ""}
+            ${meeting ? `<a class="dashboard-inline-link" href="${escapeAttr(meeting)}">임시주총 결과</a>` : ""}
+            ${m.observed ? `<a class="dashboard-inline-link" href="${escapeAttr(dashboardDestination("showcase-banners"))}">공식 홈 배너 관측 내역</a><small>수집 ${escapeHtml(formatDateTime(m.observedAt))} (한국시간)</small>` : ""}
+            <a class="dashboard-inline-link" href="${escapeAttr(linkedContextHref("history",null,m.date))}">이 이벤트 링크</a>
+          </div>
+        </li>`;
+      }).join("")}
+    </ol>
   `;
 }
+
 
 function renderMarketsAndMultiSection(market) {
   const meta = MARKET_META[market] || MARKET_META.all;
