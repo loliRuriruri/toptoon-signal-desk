@@ -5392,6 +5392,20 @@ function canCompareWeeklyViewRows(w,p) {
     w.viewSource===p.viewSource && !["mixed","missing"].includes(w.viewSource);
 }
 
+function weeklyViewGapReason(w,p,valid,rate) {
+  if (rate!=null) return "";
+  if (!valid) return "관측 공백";
+  if (w.viewDays<7 || w.days<7) return "부분 집계";
+  if (w.viewSource==="mixed") return "혼합 자료";
+  if (!p || p.viewDays<=0) return "전주 없음";
+  if (p.viewDays<7 || p.days<7) return "전주 부분";
+  if (p.viewSource==="mixed") return "전주 혼합";
+  if (w.viewSource!==p.viewSource) return "출처 변경";
+  if (p.views===0) return "전주 0회";
+  return "비교 불가";
+}
+
+
 function renderWeeklyComboChart(weekly) {
   const lookup = new Map(weekly.filter(w => /^W\d+$/.test(w.week)).map(w => [Number(w.week.slice(1)),w]));
   const keys = [...lookup.keys()].sort((a,b)=>a-b);
@@ -5402,9 +5416,10 @@ function renderWeeklyComboChart(weekly) {
     const w=lookup.get(n), p=lookup.get(n-1);
     const valid = Boolean(w && w.viewDays > 0 && Number.isFinite(w.views) && w.views >= 0);
     const compares = valid && canCompareWeeklyViewRows(w,p);
-    return {n,i,w,views:valid?w.views:null,rate:compares?Number((((w.views/p.views)-1)*100).toFixed(1)):null};
+    const rate=compares?Number((((w.views/p.views)-1)*100).toFixed(1)):null;
+    return {n,i,w,views:valid?w.views:null,rate,reason:weeklyViewGapReason(w,p,valid,rate)};
   });
-  const width = Math.max(760, weekKeys.length * 42 + 116), height=286;
+  const width = Math.max(760, weekKeys.length * 46 + 116), height=301;
   const left=62, right=width-58, top=29, bottom=232, slot=(right-left)/weekKeys.length;
   const maxCount = Math.max(...points.map(p=>p.views??0), 1);
   const step = 10 ** Math.floor(Math.log10(maxCount/4));
@@ -5420,20 +5435,21 @@ function renderWeeklyComboChart(weekly) {
       <text class="combo-left-label" x="${left-8}" y="${y+4}" text-anchor="end">${formatCompact(Math.round(f*maxViews))}</text>
       <text class="combo-right-label" x="${right+8}" y="${y+4}">${tickRate(Math.round((2*f-1)*maxRate))}</text>`;
   }).join("");
-  const bars=points.map(({n,i,w,views,rate})=>{
+  const bars=points.map(({n,i,w,views,rate,reason})=>{
     const coord=x(i), src=names[w?.viewSource] || names.missing;
     const partial=views!=null && w.viewDays<7;
     const lab= "W"+n+" · "+(w?.label?w.label+" · ":"")+(views==null?"관측 없음":formatNumber(views)+"회 · "+src+" · "+w.viewDays+"/7일")+
-      (rate==null?" · 전주 비교 불가":" · 전주 대비 "+tickRate(rate));
+      (rate==null?" · 전주 비교 불가: "+reason:" · 전주 대비 "+tickRate(rate));
     const barW = Math.min(25,slot*.68);
     const graphic=views==null
       ? `<text class="combo-no-mark" data-combo-missing="true" x="${coord}" y="${bottom-8}" text-anchor="middle">—</text>`
       : views===0
         ? `<path class="combo-observed-zero" data-combo-zero="true" d="M${coord-6} ${bottom-1}h12"/>`
-        : `<rect class="combo-bar${partial?" is-partial":""}${w.viewSource==="history"?" is-reference":""}" x="${coord-barW/2}" y="${viewY(views)}" width="${barW}" height="${bottom-viewY(views)}" rx="3" style="--combo-delay:${Math.min(i,10)*18}ms"/>`;
-    return `<g tabindex="0" role="img" aria-label="${escapeAttr(lab)}"><title>${escapeHtml(lab)}</title><rect class="combo-focus" x="${coord-slot/2+2}" y="${top}" width="${slot-4}" height="${bottom-top+34}" rx="4"/>${graphic}
+        : `<rect class="combo-bar${partial?" is-partial":""}${w.viewSource==="history"?" is-reference":w.viewSource==="mixed"?" is-mixed":""}" x="${coord-barW/2}" y="${viewY(views)}" width="${barW}" height="${bottom-viewY(views)}" rx="3" style="--combo-delay:${Math.min(i,10)*18}ms"/>`;
+    return `<g tabindex="0" role="img" aria-label="${escapeAttr(lab)}"><title>${escapeHtml(lab)}</title><rect class="combo-focus" x="${coord-slot/2+2}" y="${top}" width="${slot-4}" height="${bottom-top+51}" rx="4"/>${graphic}
       <text class="combo-week-label" x="${coord}" y="${bottom+18}" text-anchor="middle">W${n}</text>
-      <text class="combo-date-label" x="${coord}" y="${bottom+34}" text-anchor="middle">${views==null?"공백":partial?w.viewDays+"/7일":escapeHtml(w.label?.slice(0,5)||"")}</text></g>`;
+      <text class="combo-date-label" x="${coord}" y="${bottom+34}" text-anchor="middle">${views==null?"":partial?w.viewDays+"/7일":escapeHtml(w.label?.slice(0,5)||"")}</text>
+      ${reason ? `<text class="combo-gap-label${views==null?" is-missing":""}" data-combo-reason="true" data-gap-week="W${n}" x="${coord}" y="${bottom+49}" text-anchor="middle">${reason}</text>` : ""}</g>`;
   }).join("");
   const lines=points.map((p,i)=>{
     const prev=points[i-1];
@@ -5442,7 +5458,8 @@ function renderWeeklyComboChart(weekly) {
   }).join("");
   const dots=points.filter(p=>p.rate!=null).map(p=>`<circle class="combo-point" data-combo-rate="${p.rate}" data-combo-week="W${p.n}" cx="${x(p.i)}" cy="${rateY(p.rate)}" r="3.7"/>`).join("");
   return `<figure class="weekly-combo" data-weekly-combo>
-    <figcaption class="combo-legend"><span class="combo-key bar-key">막대 · 조회 증가 (회) · 왼쪽 축</span><span class="combo-key rate-key">선과 점 · 전주 대비 (%) · 오른쪽 축</span><span class="combo-key partial-key">표시된 일수만 집계</span><span class="combo-key reference-key">초기 참고 추정</span></figcaption>
+    <figcaption class="combo-legend"><span class="combo-key bar-key">막대 · 조회 증가 (회) · 왼쪽 축</span><span class="combo-key rate-key">선과 점 · 전주 대비 (%) · 오른쪽 축</span><span class="combo-key partial-key">표시된 일수만 집계</span><span class="combo-key reference-key">초기 참고 추정</span><span class="combo-key mixed-key">여러 출처가 섞인 집계</span></figcaption>
+    <p class="combo-basis-note">막대가 있어도 아래에 비교 불가 사유가 적힌 주에는 노란 선이 없습니다.</p>
     <div class="weekly-combo-scroll column-chart-scroll" data-chart-scroll-id="weekly-trend-chart" tabindex="0" role="region" aria-label="주간 공개 조회 조합 차트, 주차별 수치는 키보드와 아래 표로 확인">
       <svg class="weekly-combo-svg" viewBox="0 0 ${width} ${height}" style="min-inline-size:${width}px" xmlns="http://www.w3.org/2000/svg" aria-label="주간 조회 증가와 비교 가능한 전주 대비 변화">
         <text class="combo-left-label" x="${left}" y="17">조회 증가 (회)</text><text class="combo-right-label" x="${right}" y="17" text-anchor="end">전주 대비 (%)</text>
