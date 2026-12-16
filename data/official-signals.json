@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-16T11:58:34.568Z",
+  "generated_at": "2026-12-16T14:39:50.017Z",
   "providers": {
     "opendart": {
       "status": "cached",
@@ -89,10 +89,10 @@
         }
       ],
       "observed_at": "2026-12-12T14:43:24.173Z",
-      "attempted_at": "2026-12-16T05:53:43.946Z"
+      "attempted_at": "2026-12-16T14:39:30.013Z"
     },
     "kis": {
-      "status": "ok",
+      "status": "cached",
       "source": "한국투자증권 국내주식 현재가 (Cloudflare KV Broker)",
       "broker_token_status": {
         "action": "reused",
@@ -114,7 +114,8 @@
         "shares_outstanding": 49294149,
         "market_cap_krw": 127200000000,
         "per": -46.91,
-        "pbr": 3.9
+        "pbr": 3.9,
+        "market_as_of": null
       },
       "price_history": [
         {
@@ -455,7 +456,8 @@
           "must_not_be_fifteen_day_high": true,
           "source_url": "https://kind.krx.co.kr/external/2026/08/20/000602/20260820001386/70804.htm"
         },
-        "calculation_note": "KRX 공시 산식을 KIS 일별 종가에 적용한 참고 계산. 최종 시장조치는 KRX 공시를 우선 확인."
+        "calculation_note": "KRX 공시 산식을 KIS 일별 종가에 적용한 참고 계산. 최종 시장조치는 KRX 공시를 우선 확인.",
+        "evidence_scope": "historical_calculation"
       },
       "peers": [
         {
@@ -541,13 +543,22 @@
       ],
       "peer_note": "동일 업종의 완전한 비교군이 아닌 웹툰 플랫폼·IP 사업 노출 기준 스크리닝 피어",
       "observed_at": "2026-12-16T11:58:31.785Z",
-      "attempted_at": "2026-12-16T11:58:31.785Z"
+      "attempted_at": "2026-12-16T11:58:31.785Z",
+      "note": "이전 정상 스냅샷 유지 (스케줄 분리)",
+      "market_as_of": null,
+      "history_as_of": "2026-12-16",
+      "market_status": {
+        "state": "unknown",
+        "verified": false,
+        "as_of": null,
+        "source_url": null
+      }
     },
     "fred": {
       "status": "skipped",
       "note": "FRED_API_KEY 필요",
       "observed_at": null,
-      "attempted_at": "2026-12-16T05:54:03.950Z"
+      "attempted_at": "2026-12-16T14:39:50.016Z"
     }
   }
 }
