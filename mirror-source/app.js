@@ -6034,6 +6034,21 @@ function renderHistoricalMultiSection() {
   `;
 }
 
+function archiveCoverageStrip(window, days) {
+  const values = window?.values;
+  if (!Array.isArray(values) || values.length !== days) return "";
+  const dates = values.filter(day => /^\d{4}-\d{2}-\d{2}$/.test(day?.date || ""));
+  if (dates.length !== days) return "";
+  return `<ul class="archive-day-strip archive-day-strip-${days}" data-coverage-days="${days}" aria-label="최근 ${days}일 날짜별 관측 여부 (한국시간)">
+    ${dates.map((day) => {
+      const seen = day.observed === true && typeof day.value === "number" && Number.isFinite(day.value) && day.value >= 0;
+      const label = day.date + (seen ? " · 관측됨 · " + formatNumber(day.value) + "회" : " · 관측 없음");
+      return `<li data-observed="${seen}" title="${escapeAttr(label)}" aria-label="${escapeAttr(label)}"><span aria-hidden="true">${seen ? "•" : ""}</span></li>`;
+    }).join("")}
+  </ul>`;
+}
+
+
 function renderAnalyticalSignalsSection(market) {
   const daily = computeDailyMetrics(market);
   const workerFresh = getWorkerFreshnessMeta();
@@ -6167,22 +6182,23 @@ function renderAnalyticalSignalsSection(market) {
         </div>
         <p class="archive-evidence-status">${combinedFresh === "STALE" ? "최신 비교 근거 부족" : combinedFresh === "PARTIAL" ? "일부 기간만 비교 가능" : "비교 근거 확인됨"}</p>
       </header>
-      <section class="archive-evidence-section" aria-label="공개 카탈로그 직접 관측">
+      <section class="archive-evidence-section archive-source-direct" aria-label="공개 카탈로그 직접 관측">
         <h3>공개 카탈로그 직접 관측</h3>
         <ul class="archive-coverage-list">
-          <li><strong>${archiveCoverage(calWin7, 7)}</strong><span>${archiveRange(calWin7)} · 미관측 ${archiveCount(calWin7?.missingDays, "일")}</span></li>
-          <li><strong>${archiveCoverage(calWin30, 30)}</strong><span>${archiveRange(calWin30)} · 미관측 ${archiveCount(calWin30?.missingDays, "일")}</span></li>
+          <li class="archive-window"><div class="archive-window-head"><strong>${archiveCoverage(calWin7, 7)}</strong><span>${archiveRange(calWin7)} · 미관측 ${archiveCount(calWin7?.missingDays, "일")}</span></div>${archiveCoverageStrip(calWin7, 7)}</li>
+          <li class="archive-window"><div class="archive-window-head"><strong>${archiveCoverage(calWin30, 30)}</strong><span>${archiveRange(calWin30)} · 미관측 ${archiveCount(calWin30?.missingDays, "일")}</span></div>${archiveCoverageStrip(calWin30, 30)}</li>
         </ul>
+        <p class="archive-legend"><span><strong>●</strong> 기록 있음</span><span>▱ 관측 없음</span><span>칸 하나는 하루, 색은 대화량이 아닌 관측 여부입니다.</span></p>
         <p class="archive-evidence-note">최근 확인일 ${archiveDateTag(calWin30?.latestObservedDate)} · 30일 창 중 관측일 하루 평균 ${calWin30?.observedDays > 0 && archiveHas(calWin30?.dailyAvg) ? archiveCount(Math.round(calWin30.dailyAvg)) : "미확인"}. 확인하지 못한 날은 0으로 채우지 않았습니다.</p>
         ${spanSummary?.gapPreservedDeltaSum ? `<p class="archive-evidence-note">장기 공백(${archiveCount(spanSummary.gapHoursTotal, "시간")})에 걸친 증가량은 일별 추세에서 제외했습니다. 30일 누적 ${archiveCount(spanSummary.cumulativeSpanSum)}에는 해당 증가량이 포함됩니다. 추세 제외 공백분 ${archiveCount(spanSummary.gapOmissionPct, "%")}.</p>` : ""}
       </section>
       <section class="deep-worker-archive archive-evidence-section" aria-label="외부 Worker 과거 참고">
         <h3>외부 Worker 과거 참고</h3>
-        <p class="archive-evidence-note">마지막 관측 ${archiveDateTag(workerAnchor)}${workerFresh.stale ? " · 최신 자료 아님" : ""}. 이 날짜를 기준으로 비교했고, 현재의 직접 관측과 합산하지 않았습니다.</p>
+        <p class="archive-evidence-note"><strong class="archive-worker-date">마지막 관측 ${archiveDateTag(workerAnchor)}</strong>${workerFresh.stale ? "당시 기록만 제공. " : ""}이 날짜를 기준으로 비교했고, 현재의 직접 관측과 합산하지 않았습니다.</p>
         <ol class="archive-evidence-list">
           <li class="archive-evidence-row" data-archive-row="worker-averages">
             <h4>과거 7일과 30일의 하루 평균</h4>
-            <p>단일 대화: 7일 ${archiveCount(avg7Chats, "회/일")} · 30일 ${archiveCount(avg30Chats, "회/일")}<br>멀티 대화: 7일 ${archiveCount(avg7Multi, "회/일")}</p>
+            <p>단일 대화: 7일 <strong>${archiveCount(avg7Chats, "회/일")}</strong> · 30일 <strong>${archiveCount(avg30Chats, "회/일")}</strong><br>멀티 대화: 7일 <strong>${archiveCount(avg7Multi, "회/일")}</strong></p>
           </li>
           <li class="archive-evidence-row" data-archive-row="worker-comparison">
             <h4>직전 7일과 비교</h4>
@@ -6190,7 +6206,7 @@ function renderAnalyticalSignalsSection(market) {
           </li>
           <li class="archive-evidence-row" data-archive-row="worker-market-share">
             <h4>전체에서 해외가 차지한 비중</h4>
-            <p>해외 ÷ 4개 시장 전체 ${archiveAllMarketsComplete && krW7 + osW7 > 0 ? osSharePct + "%" : "미확인"} · 해외 ÷ 한국 ${archiveAllMarketsComplete && krW7 > 0 ? osToKrPct + "%" : "미확인"}.<br>같은 7일 누적: 해외 ${archiveCount(archiveAllMarketsComplete ? osW7 : null)} · 한국 ${archiveCount(archiveAllMarketsComplete ? krW7 : null)}.</p>
+            <p>전체 중 해외 비중 <strong>${archiveAllMarketsComplete && krW7 + osW7 > 0 ? osSharePct + "%" : "미확인"}</strong><br>한국 대화량 대비 해외 <strong>${archiveAllMarketsComplete && krW7 > 0 ? osToKrPct + "%" : "미확인"}</strong> (해외 ÷ 한국)<br>같은 7일 누적: 해외 ${archiveCount(archiveAllMarketsComplete ? osW7 : null)} · 한국 ${archiveCount(archiveAllMarketsComplete ? krW7 : null)}.</p>
           </li>
         </ol>
       </section>
