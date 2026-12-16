@@ -11052,3 +11052,140 @@ main.page-shell,
 
 .site-header .view-tabs .tab-button{font-size:.8125rem;min-block-size:2.75rem}
 #stats-view .tracker-directory-title{font-size:1rem}
+/* Four screenshots: dense single-flow quote and launch evidence. */
+#validation-view .validation-intro > .panel-heading{display:block}
+#validation-view .validation-intro > .panel-heading .snapshot-note{margin:.3rem 0 0}
+#validation-view #validation-kpi-grid{display:block;margin-block-start:.55rem}
+#validation-view .investment-fact-quote.investment-quote-strip{display:block;inline-size:100%;padding:.45rem .65rem;border:1px solid #354d68;border-radius:.5rem;background:#111e30}
+#validation-view .investment-quote-strip p{margin:0;line-height:1.55;overflow-wrap:anywhere}
+#validation-view .investment-quote-strip p > :is(b,span,small){margin-inline-end:.85rem}
+#validation-view .investment-quote-strip p > small{display:inline;color:#b0c4df}
+#validation-view .investment-quote-strip strong{font-size:1rem}
+#section-cohort-ip .cohort-plain-list{display:block;margin:.4rem 0 .7rem;border-block:1px solid #334762}
+#section-cohort-ip .cohort-plain-list div{padding:.36rem 0;border-block-end:1px solid rgba(108,131,160,.24);line-height:1.42}
+#section-cohort-ip .cohort-plain-list div:last-child{border-block-end:0}
+#section-cohort-ip .cohort-plain-list :is(dt,dd){display:inline;margin:0;overflow-wrap:anywhere}
+#section-cohort-ip .cohort-plain-list dt{font-weight:700;margin-inline-end:.55rem;color:#a9c9e7}
+#section-cohort-ip .cohort-plain-list dd{font-size:.875rem}
+#section-cohort-ip .deep-cohort-detail .deep-cohort-grid{display:grid;grid-template-columns:minmax(0,1fr)}
+#section-cohort-ip .deep-cohort-detail .deep-cohort-grid > .card{padding:.6rem;min-inline-size:0}
+
+/* Past observations only: a continuous evidence list, not competing cards. */
+#section-signals > .archive-evidence-flow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--text, #edf5ff);
+}
+.archive-evidence-flow .archive-evidence-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: .3rem .8rem;
+  padding-block-end: .5rem;
+}
+.archive-evidence-flow :is(h2, h3, h4, p, ul, ol) {
+  min-inline-size: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.archive-evidence-flow h2 { font-size: clamp(1.05rem, 2vw, 1.35rem); }
+.archive-evidence-flow h3 { font-size: clamp(.97rem, 1.6vw, 1.13rem); }
+.archive-evidence-flow h4 { font-size: .875rem; line-height: 1.36; }
+.archive-evidence-flow :is(.archive-evidence-section, .deep-worker-archive, .deep-current-context) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .38rem;
+  margin: 0;
+  padding: .65rem 0;
+  border: 0;
+  border-top: 1px solid var(--border, #34465e);
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+}
+.archive-evidence-flow :is(.archive-coverage-list, .archive-evidence-list) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: 0;
+  padding-inline-start: 0;
+  list-style: none;
+}
+.archive-evidence-flow .archive-coverage-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .1rem .55rem;
+  min-inline-size: 0;
+  padding: .2rem 0;
+}
+.archive-evidence-flow .archive-coverage-list li > * { min-inline-size: 0; overflow-wrap: anywhere; }
+.archive-evidence-flow .archive-evidence-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  gap: .18rem;
+  margin: 0;
+  padding: .42rem 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  font-size: .875rem;
+  line-height: 1.46;
+}
+.archive-evidence-flow .archive-evidence-row + .archive-evidence-row {
+  border-top: 1px solid var(--border, #34465e);
+}
+.archive-evidence-flow :is(.archive-evidence-note, .archive-evidence-status, .archive-coverage-list span) {
+  color: var(--sub, #b6c7dc);
+  font-size: .8125rem;
+  line-height: 1.45;
+}
+.archive-evidence-flow .archive-evidence-status {
+  display: inline-block;
+  padding: .13rem .42rem;
+  border: 1px solid var(--border, #34465e);
+  border-radius: .35rem;
+}
+@media (max-width: 620px) {
+  .archive-evidence-flow .archive-coverage-list li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+
+.deep-cohort-grid:has(+.cohort-works){grid-template-columns:minmax(0,1fr)}
+.cohort-works{margin-top:16px;min-width:0}.cohort-works h3,.cohort-works h4{margin:0}.cohort-works header{margin-bottom:10px}
+.cohort-works-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;list-style:none;margin:0;padding:0}
+.cohort-work-card{min-width:0;color:#eaf2ff;background:#101c2b;border:1px solid #344b63;border-radius:12px;overflow:hidden}
+.cohort-work-open{display:grid;gap:7px;color:inherit;text-decoration:none}
+.cohort-work-open:focus-visible{outline:2px solid #b4dcff;outline-offset:-3px}.cohort-work-open>h4,.cohort-work-open>span{margin:0 10px;overflow-wrap:anywhere}
+.cohort-work-open>span{color:#b5deff;font-size:.8rem}.cohort-work-poster{position:relative;display:grid;place-items:center;aspect-ratio:1.85;overflow:hidden;background:#132944;color:#b4c9df}
+.cohort-work-poster .thumb{display:block;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;object-position:50% 32%;border-radius:0}
+.cohort-work-poster .cohort-work-rank{position:absolute;left:7px;top:7px;border-radius:5px;padding:3px 6px;color:#eaf4ff;background:#0a1426;font-size:.75rem}
+.cohort-work-counts{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;padding:8px 10px;color:#c5d5e6;font-size:.78rem}
+.cohort-work-markets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));list-style:none;gap:4px;padding:0 10px 10px;margin:0;font-size:.78rem}
+.cohort-work-markets li{display:grid;gap:2px;padding:4px 6px;border:1px solid #304359;border-radius:6px;min-width:0}
+.cohort-work-markets li.is-current{border-color:#85c8fc;background:#1d3c57}.cohort-work-markets li strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.cohort-work-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:530px){.cohort-works-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.cohort-work-markets{padding-inline:6px}.cohort-work-counts{padding-inline:6px}.cohort-work-open>h4,.cohort-work-open>span{margin-inline:6px}}
+
+.cohort-work-banner-link{display:block;margin:0 10px 7px;color:#b8dfff;font-size:.78rem}.cohort-work-banner-link:focus-visible{outline:2px solid #b8dfff;outline-offset:2px}
+/* Grid only for visual artwork. Missing artwork uses a small, full-width text row. */
+.cohort-works-grid > .cohort-work-card:has(.cohort-work-poster.is-placeholder) {
+  grid-column: 1 / -1;
+  border-inline: 0;
+  border-block-end: 0;
+  border-radius: 0;
+  background: none;
+  padding-block: .3rem;
+}
+.cohort-works-grid .cohort-work-poster.is-placeholder{display:none}
+.cohort-works-grid .cohort-work-markets{display:flex;flex-wrap:wrap;gap:.3rem;margin:0}
+.cohort-works-grid .cohort-work-markets li{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:.25rem;padding:.12rem .36rem}
